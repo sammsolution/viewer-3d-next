@@ -78,6 +78,7 @@ function getErrorMessage(error: unknown): string {
 export default function Home() {
   const canvasRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const fontInputRef = useRef<HTMLInputElement>(null);
   const viewerRef = useRef<ViewerContext | null>(null);
   const [isReady, setIsReady] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -173,6 +174,42 @@ export default function Home() {
     }
   }
 
+  async function handleFontFileChange(
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+
+    if (!file.name.toLowerCase().endsWith(".shx")) {
+      setError("Choose an SHX font file.");
+      setStatus("Unable to load SHX font");
+      return;
+    }
+
+    setError(null);
+    setIsLoading(true);
+    setStatus(`Loading ${file.name}...`);
+
+    try {
+      const { AcApFontUtil } = await import("@mlightcad/cad-simple-viewer");
+      const result = await AcApFontUtil.cacheFont(file, undefined, [
+        "ENGINEERING",
+      ]);
+      if (result.status !== "Success") {
+        throw new Error(`Could not load ${file.name} (${result.status}).`);
+      }
+
+      setStatus("ENGINEERING font loaded; drawing text refreshed");
+    } catch (fontError: unknown) {
+      setError(getErrorMessage(fontError));
+      setStatus("Unable to load SHX font");
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
   function zoomToFit() {
     viewerRef.current?.manager.curView.zoomToFitDrawing();
   }
@@ -245,6 +282,14 @@ export default function Home() {
               Zoom to fit
             </button>
             <button
+              className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-medium transition hover:border-slate-500 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={!isReady || isLoading}
+              onClick={() => fontInputRef.current?.click()}
+              type="button"
+            >
+              Load ENGINEERING.shx
+            </button>
+            <button
               className="rounded-lg bg-cyan-300 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-50"
               disabled={!isReady || isLoading}
               onClick={() => fileInputRef.current?.click()}
@@ -257,6 +302,13 @@ export default function Home() {
               accept=".dwg,.dxf"
               className="hidden"
               onChange={handleFileChange}
+              type="file"
+            />
+            <input
+              ref={fontInputRef}
+              accept=".shx"
+              className="hidden"
+              onChange={handleFontFileChange}
               type="file"
             />
           </div>
