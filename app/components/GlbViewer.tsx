@@ -62,6 +62,20 @@ function createModelTree(
   };
 }
 
+function createSceneTree(scene: Object3D): ModelTreeNode {
+  const counts = new Map<string, number>();
+  const sceneName = scene.name.trim();
+
+  if (
+    scene.children.length === 1 &&
+    (!sceneName || sceneName === "Scene")
+  ) {
+    return createModelTree(scene.children[0], counts, true);
+  }
+
+  return createModelTree(scene, counts, true);
+}
+
 function getModelStats(
   node: ModelTreeNode,
   parentVisible = true,
@@ -138,6 +152,87 @@ function VisibilityIcon({ visible }: { visible: boolean }) {
   );
 }
 
+function ElementIcon({ isGroup }: { isGroup: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className="size-4 shrink-0"
+      fill="none"
+      viewBox="0 0 24 24"
+    >
+      <path
+        d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"
+        stroke="currentColor"
+        strokeLinejoin="round"
+        strokeWidth="1.7"
+      />
+      <path
+        d="m4.3 7.7 7.7 4.4 7.7-4.4M12 12.1v8.6"
+        stroke="currentColor"
+        strokeLinejoin="round"
+        strokeWidth="1.5"
+      />
+      {isGroup && (
+        <path
+          d="m8 5.2 7.7 4.4"
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeWidth="1.2"
+        />
+      )}
+    </svg>
+  );
+}
+
+function DisclosureIcon({ expanded }: { expanded: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={`size-3.5 shrink-0 transition-transform ${
+        expanded ? "rotate-90" : ""
+      }`}
+      fill="none"
+      viewBox="0 0 20 20"
+    >
+      <path
+        d="m7 4 6 6-6 6"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2"
+      />
+    </svg>
+  );
+}
+
+function RenameIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="size-3.5"
+      fill="none"
+      viewBox="0 0 24 24"
+    >
+      <path
+        d="m14 6 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.7"
+      />
+    </svg>
+  );
+}
+
+function getExpandableIds(node: ModelTreeNode): string[] {
+  return node.children.length > 0
+    ? [
+        node.id,
+        ...node.children.flatMap((child) => getExpandableIds(child)),
+      ]
+    : [];
+}
+
 function ModelElements({
   tree,
   stats,
@@ -150,51 +245,153 @@ function ModelElements({
   onSetAllVisible: (visible: boolean) => void;
 }) {
   const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [expandedIds, setExpandedIds] = useState(
+    () => new Set(getExpandableIds(tree)),
+  );
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [labels, setLabels] = useState<Record<string, string>>({});
+  const cancelRenameRef = useRef(false);
   const query = search.trim().toLowerCase();
   const allVisible = stats.visibleElements === stats.elements;
 
-  function renderNode(node: ModelTreeNode, depth = 0): ReactNode {
-    const children = node.children.map((child) =>
-      renderNode(child, depth + 1),
-    );
+  function toggleExpanded(id: string) {
+    setExpandedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function beginRename(node: ModelTreeNode, label: string) {
+    setSelectedId(node.id);
+    setRenamingId(node.id);
+    setRenameValue(label);
+  }
+
+  function finishRename(node: ModelTreeNode, save: boolean) {
+    const nextLabel = renameValue.trim();
+    if (save && nextLabel) {
+      node.object.name = nextLabel;
+      setLabels((current) => ({ ...current, [node.id]: nextLabel }));
+    }
+    setRenamingId(null);
+  }
+
+  function renderNode(
+    node: ModelTreeNode,
+    depth = 0,
+    parentVisible = true,
+  ): ReactNode {
+    const label = labels[node.id] ?? node.label;
     const matches =
       !query ||
-      node.label.toLowerCase().includes(query) ||
+      label.toLowerCase().includes(query) ||
       node.object.type.toLowerCase().includes(query);
+    const children = node.children
+      .map((child) => renderNode(child, depth + 1, parentVisible && node.object.visible))
+      .filter(Boolean);
 
-    if (!matches && !children.some(Boolean)) return null;
+    if (!matches && children.length === 0) return null;
+
+    const expanded = Boolean(query) || expandedIds.has(node.id);
+    const isSelected = selectedId === node.id;
+    const isVisible = parentVisible && node.object.visible;
+    const hasChildren = node.children.length > 0;
+    const isEditing = renamingId === node.id;
 
     return (
-      <div key={node.id}>
+      <div key={node.id} role="treeitem" aria-expanded={hasChildren ? expanded : undefined} aria-selected={isSelected}>
         <div
-          className="group flex min-w-0 items-center gap-1 rounded-md py-1.5 pr-2 text-xs text-slate-700 hover:bg-slate-100"
-          style={{ paddingLeft: `${8 + Math.min(depth, 7) * 12}px` }}
+          className={`group flex h-10 min-w-0 items-center gap-1 rounded-r-md pr-2 text-[13px] transition-colors ${
+            isSelected
+              ? "bg-[#e7f4f1] text-[#148e82]"
+              : isVisible
+                ? "text-slate-700 hover:bg-slate-50"
+                : "text-slate-400"
+          }`}
+          style={{ paddingLeft: `${8 + Math.min(depth, 7) * 24}px` }}
+          onClick={() => setSelectedId(node.id)}
+          onDoubleClick={() => beginRename(node, label)}
         >
-          <span
-            aria-hidden="true"
-            className={`size-2 shrink-0 rounded-sm border ${
-              node.object instanceof Mesh
-                ? "border-teal-600 bg-teal-500"
-                : "border-slate-400 bg-slate-300"
-            }`}
-          />
-          <span className="min-w-0 flex-1 truncate" title={node.label}>
-            {node.label}
-          </span>
-          <span className="hidden shrink-0 text-[10px] text-slate-400 group-hover:inline">
-            {node.object.type}
-          </span>
+          {hasChildren ? (
+            <button
+              aria-label={`${expanded ? "Collapse" : "Expand"} ${label}`}
+              className="grid size-5 shrink-0 place-items-center rounded text-slate-500 hover:bg-black/5"
+              onClick={(event) => {
+                event.stopPropagation();
+                toggleExpanded(node.id);
+              }}
+              type="button"
+            >
+              <DisclosureIcon expanded={expanded} />
+            </button>
+          ) : (
+            <span className="size-5 shrink-0" />
+          )}
+          <ElementIcon isGroup={hasChildren} />
+          {isEditing ? (
+            <input
+              aria-label={`Rename ${label}`}
+              autoFocus
+              className="min-w-0 flex-1 rounded border border-teal-500 bg-white px-1.5 py-0.5 text-[13px] text-slate-800 outline-none"
+              onBlur={() => {
+                finishRename(node, !cancelRenameRef.current);
+                cancelRenameRef.current = false;
+              }}
+              onChange={(event) => setRenameValue(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") finishRename(node, true);
+                if (event.key === "Escape") {
+                  cancelRenameRef.current = true;
+                  finishRename(node, false);
+                  event.currentTarget.blur();
+                }
+              }}
+              onClick={(event) => event.stopPropagation()}
+              value={renameValue}
+            />
+          ) : (
+            <span className="min-w-0 flex-1 truncate" title={label}>
+              {label}
+            </span>
+          )}
+          {isSelected && !isEditing && (
+            <button
+              aria-label={`Rename ${label}`}
+              className="grid size-6 shrink-0 place-items-center rounded text-teal-700 hover:bg-white/70"
+              onClick={(event) => {
+                event.stopPropagation();
+                beginRename(node, label);
+              }}
+              title="Rename element"
+              type="button"
+            >
+              <RenameIcon />
+            </button>
+          )}
           <button
-            aria-label={`${node.object.visible ? "Hide" : "Show"} ${node.label}`}
-            className="grid size-6 shrink-0 place-items-center rounded text-slate-400 transition hover:bg-white hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600"
-            onClick={() => onToggle(node.object)}
+            aria-label={`${node.object.visible ? "Hide" : "Show"} ${label}`}
+            className={`grid size-6 shrink-0 place-items-center rounded transition ${
+              isSelected
+                ? "text-teal-700 hover:bg-white/70"
+                : "text-slate-400 hover:bg-white hover:text-teal-700"
+            } focus-visible:outline-2 focus-visible:outline-teal-600`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggle(node.object);
+            }}
             title={node.object.visible ? "Hide element" : "Show element"}
             type="button"
           >
             <VisibilityIcon visible={node.object.visible} />
           </button>
         </div>
-        {children}
+        {expanded && children.length > 0 && (
+          <div role="group">{children}</div>
+        )}
       </div>
     );
   }
@@ -253,11 +450,11 @@ function ModelElements({
           </button>
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-        {renderNode(tree)}
+      <div className="min-h-0 flex-1 overflow-y-auto py-1">
+        <div role="tree">{renderNode(tree)}</div>
       </div>
       <div className="shrink-0 border-t border-slate-100 px-3 py-2 text-[10px] text-slate-400">
-        Click the eye to toggle visibility
+        Double-click an element to rename
       </div>
     </aside>
   );
@@ -280,7 +477,7 @@ export default function GlbViewer({ url, modelName }: GlbViewerProps) {
   const error = loadFailure?.url === url ? loadFailure.message : null;
   const loading = !gltf && !error;
   const tree = useMemo(
-    () => (gltf ? createModelTree(gltf.scene, new Map(), true) : null),
+    () => (gltf ? createSceneTree(gltf.scene) : null),
     [gltf],
   );
   const stats = tree ? getModelStats(tree) : null;
