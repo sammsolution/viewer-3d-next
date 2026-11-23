@@ -67,6 +67,7 @@ const MIN_COLUMN_HEIGHT = 3;
 
 function findDisconnectedTriangleComponents(
   geometry: BufferGeometry,
+  minimumComponents = MIN_SPLIT_COMPONENTS,
 ): number[][] | null {
   const index = geometry.index;
   const position = geometry.getAttribute("position");
@@ -142,7 +143,7 @@ function findDisconnectedTriangleComponents(
     if (components.size > MAX_SPLIT_COMPONENTS) return null;
   }
 
-  if (components.size < MIN_SPLIT_COMPONENTS) return null;
+  if (components.size < minimumComponents) return null;
   return [...components.values()];
 }
 
@@ -243,8 +244,30 @@ function splitMergedColumnMeshes(scene: Object3D) {
       continue;
     }
 
-    const components = findDisconnectedTriangleComponents(mesh.geometry);
-    if (components) candidates.push({ mesh, components });
+    const components = findDisconnectedTriangleComponents(
+      mesh.geometry,
+      mesh.name === "mesh_1373" ? 2 : MIN_SPLIT_COMPONENTS,
+    );
+    if (!components) continue;
+
+    if (mesh.name === "mesh_1373" && components.length === 2) {
+      const sourceGeometry = mesh.geometry;
+      mesh.geometry = new BufferGeometry();
+      components.forEach((componentIndices, index) => {
+        const part = createComponentMesh(
+          mesh,
+          createComponentGeometry(sourceGeometry, componentIndices),
+          false,
+        );
+        part.name = `Part ${index + 1}`;
+        mesh.add(part);
+      });
+      continue;
+    }
+
+    if (components.length >= MIN_SPLIT_COMPONENTS) {
+      candidates.push({ mesh, components });
+    }
   }
 
   if (!candidates.length) return;
