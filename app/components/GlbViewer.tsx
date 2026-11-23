@@ -68,14 +68,18 @@ export default function GlbViewer({ url }: GlbViewerProps) {
           <directionalLight intensity={0.8} position={[-8, 4, -6]} />
           <Bounds fit clip observe margin={1.2}>
             <Center>
-              <primitive object={gltf.scene} />
+              <group rotation={[-Math.PI / 2, 0, 0]}>
+                <primitive object={gltf.scene} />
+              </group>
             </Center>
           </Bounds>
           <OrbitControls
+            dampingFactor={0.12}
             enableDamping
             makeDefault
             maxDistance={1e7}
             minDistance={0.01}
+            rotateSpeed={0.25}
           />
         </Canvas>
       )}
