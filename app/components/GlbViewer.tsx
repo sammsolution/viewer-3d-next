@@ -16,7 +16,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Mesh, type Object3D } from "three";
+import { Color, Mesh, type Material, type Object3D } from "three";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 
@@ -236,16 +236,19 @@ function getExpandableIds(node: ModelTreeNode): string[] {
 function ModelElements({
   tree,
   stats,
+  selectedIds,
+  onSelect,
   onToggle,
   onSetAllVisible,
 }: {
   tree: ModelTreeNode;
   stats: ModelStats;
+  selectedIds: Set<string>;
+  onSelect: (id: string, additive: boolean) => void;
   onToggle: (object: Object3D) => void;
   onSetAllVisible: (visible: boolean) => void;
 }) {
   const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [expandedIds, setExpandedIds] = useState(
     () => new Set(getExpandableIds(tree)),
   );
@@ -255,6 +258,8 @@ function ModelElements({
   const cancelRenameRef = useRef(false);
   const query = search.trim().toLowerCase();
   const allVisible = stats.visibleElements === stats.elements;
+  const expandableIds = useMemo(() => getExpandableIds(tree), [tree]);
+  const allExpanded = expandableIds.every((id) => expandedIds.has(id));
 
   function toggleExpanded(id: string) {
     setExpandedIds((current) => {
@@ -265,8 +270,12 @@ function ModelElements({
     });
   }
 
+  function setAllExpanded(expanded: boolean) {
+    setExpandedIds(new Set(expanded ? expandableIds : []));
+  }
+
   function beginRename(node: ModelTreeNode, label: string) {
-    setSelectedId(node.id);
+    onSelect(node.id, false);
     setRenamingId(node.id);
     setRenameValue(label);
   }
@@ -297,7 +306,7 @@ function ModelElements({
     if (!matches && children.length === 0) return null;
 
     const expanded = Boolean(query) || expandedIds.has(node.id);
-    const isSelected = selectedId === node.id;
+    const isSelected = selectedIds.has(node.id);
     const isVisible = parentVisible && node.object.visible;
     const hasChildren = node.children.length > 0;
     const isEditing = renamingId === node.id;
@@ -313,7 +322,7 @@ function ModelElements({
                 : "text-slate-400"
           }`}
           style={{ paddingLeft: `${8 + Math.min(depth, 7) * 24}px` }}
-          onClick={() => setSelectedId(node.id)}
+          onClick={(event) => onSelect(node.id, event.ctrlKey || event.metaKey)}
           onDoubleClick={() => beginRename(node, label)}
         >
           {hasChildren ? (
@@ -449,12 +458,43 @@ function ModelElements({
             {allVisible ? "Hide all" : "Show all"}
           </button>
         </div>
+        <div className="mt-2 flex items-center gap-3 text-[10px]">
+          <button
+            className="font-medium text-slate-500 hover:text-teal-700"
+            disabled={allExpanded}
+            onClick={() => setAllExpanded(true)}
+            type="button"
+          >
+            Expand all
+          </button>
+          <button
+            className="font-medium text-slate-500 hover:text-teal-700"
+            disabled={!expandedIds.size}
+            onClick={() => setAllExpanded(false)}
+            type="button"
+          >
+            Collapse all
+          </button>
+        </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto py-1">
         <div role="tree">{renderNode(tree)}</div>
       </div>
       <div className="shrink-0 border-t border-slate-100 px-3 py-2 text-[10px] text-slate-400">
-        Double-click an element to rename
+        {selectedIds.size > 0 ? (
+          <div className="flex items-center justify-between gap-2">
+            <span>{selectedIds.size} selected · Ctrl/Cmd-click to add</span>
+            <button
+              className="shrink-0 font-medium text-teal-700 hover:text-teal-900"
+              onClick={() => onSelect("", false)}
+              type="button"
+            >
+              Clear
+            </button>
+          </div>
+        ) : (
+          <span>Ctrl/Cmd-click to multi-select · double-click to rename</span>
+        )}
       </div>
     </aside>
   );
@@ -470,6 +510,7 @@ export default function GlbViewer({ url, modelName }: GlbViewerProps) {
     message: string;
   } | null>(null);
   const [, setVisibilityRevision] = useState(0);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const boundsRef = useRef<BoundsApi | null>(null);
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
 
@@ -508,6 +549,69 @@ export default function GlbViewer({ url, modelName }: GlbViewerProps) {
       cancelled = true;
     };
   }, [url]);
+
+  useEffect(() => {
+    if (!gltf || !selectedIds.size) return;
+
+    const selectedObjects = [...selectedIds]
+      .map((id) => gltf.scene.getObjectByProperty("uuid", id))
+      .filter((object): object is Object3D => object !== undefined);
+    const selectedMeshes = new Set<Mesh>();
+    for (const selectedObject of selectedObjects) {
+      selectedObject.traverse((object) => {
+        if (object instanceof Mesh) selectedMeshes.add(object);
+      });
+    }
+
+    const originalMaterials = new Map<Mesh, Material | Material[]>();
+    const highlightedMaterials: Material[] = [];
+
+    for (const object of selectedMeshes) {
+      const originalMaterial = object.material;
+      originalMaterials.set(object, originalMaterial);
+
+      const createHighlightMaterial = (material: Material) => {
+        const highlighted = material.clone();
+        if ("color" in highlighted && highlighted.color instanceof Color) {
+          highlighted.color.set("#ff3030");
+        }
+        if (
+          "emissive" in highlighted &&
+          highlighted.emissive instanceof Color
+        ) {
+          highlighted.emissive.set("#ff2020");
+          if ("emissiveIntensity" in highlighted) {
+            highlighted.emissiveIntensity = 0.35;
+          }
+        }
+        highlightedMaterials.push(highlighted);
+        return highlighted;
+      };
+
+      object.material = Array.isArray(originalMaterial)
+        ? originalMaterial.map(createHighlightMaterial)
+        : createHighlightMaterial(originalMaterial);
+    }
+
+    return () => {
+      for (const [object, material] of originalMaterials) {
+        object.material = material;
+      }
+      for (const material of highlightedMaterials) {
+        material.dispose();
+      }
+    };
+  }, [gltf, selectedIds]);
+
+  function selectElement(id: string, additive: boolean) {
+    setSelectedIds((current) => {
+      if (!id) return new Set();
+      const next = new Set(additive ? current : []);
+      if (additive && next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   function toggleVisibility(object: Object3D) {
     object.visible = !object.visible;
@@ -554,7 +658,9 @@ export default function GlbViewer({ url, modelName }: GlbViewerProps) {
       {gltf && tree && stats ? (
         <ModelElements
           onSetAllVisible={setAllVisible}
+          onSelect={selectElement}
           onToggle={toggleVisibility}
+          selectedIds={selectedIds}
           stats={stats}
           tree={tree}
         />
