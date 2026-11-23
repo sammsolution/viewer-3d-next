@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Road Model Viewer",
-  description: "Interactive browser-based DWG and DXF drawing viewer.",
+  title: "3D Road Model Viewer",
+  description: "Interactive browser-based GLB model viewer.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
