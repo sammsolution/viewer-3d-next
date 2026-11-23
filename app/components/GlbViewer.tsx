@@ -36,10 +36,13 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 interface GlbViewerProps {
   url: string;
   modelName: string;
+  renamedElements: Record<string, string>;
+  onRename: (stableId: string, name: string) => void;
 }
 
 interface ModelTreeNode {
   id: string;
+  stableId: string;
   label: string;
   object: Object3D;
   children: ModelTreeNode[];
@@ -323,6 +326,8 @@ function createModelTree(
   object: Object3D,
   counts = new Map<string, number>(),
   isRoot = false,
+  stableId = "root",
+  renamedElements: Record<string, string> = {},
 ): ModelTreeNode {
   const type = object.type || "Object";
   const count = (counts.get(type) ?? 0) + 1;
@@ -330,18 +335,33 @@ function createModelTree(
 
   return {
     id: object.uuid,
-    label: object.name.trim() || (isRoot ? "Model" : `${type} ${count}`),
+    stableId,
+    label:
+      renamedElements[stableId] ??
+      (object.name.trim() || (isRoot ? "Model" : `${type} ${count}`)),
     object,
     children:
       object.userData.isColumnGroup === true
         ? []
         : object.children
-            .filter((child) => child.userData.hideFromModelTree !== true)
-            .map((child) => createModelTree(child, counts)),
+            .map((child, index) => ({ child, index }))
+            .filter(({ child }) => child.userData.hideFromModelTree !== true)
+            .map(({ child, index }) =>
+              createModelTree(
+                child,
+                counts,
+                false,
+                `${stableId}.${index}`,
+                renamedElements,
+              ),
+            ),
   };
 }
 
-function createSceneTree(scene: Object3D): ModelTreeNode {
+function createSceneTree(
+  scene: Object3D,
+  renamedElements: Record<string, string>,
+): ModelTreeNode {
   const counts = new Map<string, number>();
   const sceneName = scene.name.trim();
 
@@ -349,10 +369,16 @@ function createSceneTree(scene: Object3D): ModelTreeNode {
     scene.children.length === 1 &&
     (!sceneName || sceneName === "Scene")
   ) {
-    return createModelTree(scene.children[0], counts, true);
+    return createModelTree(
+      scene.children[0],
+      counts,
+      true,
+      "0",
+      renamedElements,
+    );
   }
 
-  return createModelTree(scene, counts, true);
+  return createModelTree(scene, counts, true, "root", renamedElements);
 }
 
 function getModelStats(
@@ -542,6 +568,7 @@ function ModelElements({
   stats,
   selectedIds,
   expandedIds,
+  onRename,
   onSelect,
   onToggle,
   onSetAllVisible,
@@ -552,6 +579,7 @@ function ModelElements({
   stats: ModelStats;
   selectedIds: Set<string>;
   expandedIds: Set<string>;
+  onRename: (stableId: string, name: string) => void;
   onSelect: (id: string, additive: boolean) => void;
   onToggle: (object: Object3D) => void;
   onSetAllVisible: (visible: boolean) => void;
@@ -561,7 +589,6 @@ function ModelElements({
   const [search, setSearch] = useState("");
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
-  const [labels, setLabels] = useState<Record<string, string>>({});
   const cancelRenameRef = useRef(false);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
   const query = search.trim().toLowerCase();
@@ -579,7 +606,7 @@ function ModelElements({
     const nextLabel = renameValue.trim();
     if (save && nextLabel) {
       node.object.name = nextLabel;
-      setLabels((current) => ({ ...current, [node.id]: nextLabel }));
+      onRename(node.stableId, nextLabel);
     }
     setRenamingId(null);
   }
@@ -596,7 +623,7 @@ function ModelElements({
     depth = 0,
     parentVisible = true,
   ): ReactNode {
-    const label = labels[node.id] ?? node.label;
+    const label = node.label;
     const matches =
       !query ||
       label.toLowerCase().includes(query) ||
@@ -811,7 +838,12 @@ function ModelElements({
   );
 }
 
-export default function GlbViewer({ url, modelName }: GlbViewerProps) {
+export default function GlbViewer({
+  url,
+  modelName,
+  renamedElements,
+  onRename,
+}: GlbViewerProps) {
   const [loadedModel, setLoadedModel] = useState<{
     url: string;
     gltf: GLTF;
@@ -834,8 +866,8 @@ export default function GlbViewer({ url, modelName }: GlbViewerProps) {
   const error = loadFailure?.url === url ? loadFailure.message : null;
   const loading = !gltf && !error;
   const tree = useMemo(
-    () => (gltf ? createSceneTree(gltf.scene) : null),
-    [gltf],
+    () => (gltf ? createSceneTree(gltf.scene, renamedElements) : null),
+    [gltf, renamedElements],
   );
   const expandedIds = useMemo(
     () =>
@@ -1035,6 +1067,7 @@ export default function GlbViewer({ url, modelName }: GlbViewerProps) {
     <div className="absolute inset-0 flex">
       {gltf && tree && stats ? (
         <ModelElements
+          onRename={onRename}
           onSetAllVisible={setAllVisible}
           onSetAllExpanded={setAllExpanded}
           onSelect={selectElement}

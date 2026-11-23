@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
+import { useModelStore } from "./stores/model-store";
 
 const GlbViewer = dynamic(() => import("./components/GlbViewer"), {
   ssr: false,
@@ -12,39 +13,39 @@ const GlbViewer = dynamic(() => import("./components/GlbViewer"), {
   ),
 });
 
+const EMPTY_RENAMED_ELEMENTS: Record<string, string> = {};
+
 export default function Home() {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const modelUrlRef = useRef<string | null>(null);
-  const [modelUrl, setModelUrl] = useState<string | null>(null);
-  const [modelName, setModelName] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const model = useModelStore((state) => state.model);
+  const isRestoring = useModelStore((state) => state.isRestoring);
+  const isSaving = useModelStore((state) => state.isSaving);
+  const storageError = useModelStore((state) => state.error);
+  const restoreModel = useModelStore((state) => state.restoreModel);
+  const saveModel = useModelStore((state) => state.saveModel);
+  const renameElement = useModelStore((state) => state.renameElement);
+  const error = validationError ?? storageError;
+  const modelUrl = model?.url ?? null;
+  const modelName = model?.name ?? null;
+  const renamedElements = model?.renamedElements ?? EMPTY_RENAMED_ELEMENTS;
 
-  useEffect(
-    () => () => {
-      if (modelUrlRef.current) {
-        URL.revokeObjectURL(modelUrlRef.current);
-      }
-    },
-    [],
-  );
+  useEffect(() => {
+    void restoreModel();
+  }, [restoreModel]);
 
   function loadModel(file: File | undefined) {
     if (!file) return;
     if (!file.name.toLowerCase().endsWith(".glb")) {
-      setError("Choose a .glb file. Convert the DWG to binary glTF first.");
+      setValidationError(
+        "Choose a .glb file. Convert the DWG to binary glTF first.",
+      );
       return;
     }
 
-    if (modelUrlRef.current) {
-      URL.revokeObjectURL(modelUrlRef.current);
-    }
-
-    const url = URL.createObjectURL(file);
-    modelUrlRef.current = url;
-    setModelUrl(url);
-    setModelName(file.name);
-    setError(null);
+    setValidationError(null);
+    void saveModel(file);
   }
 
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -60,7 +61,9 @@ export default function Home() {
     loadModel(event.dataTransfer.files[0]);
   }
 
-  const displayName = modelName?.replace(/\.glb$/i, "") || "Road model";
+  const displayName =
+    modelName?.replace(/\.glb$/i, "") ||
+    (isRestoring ? "Restoring model" : "Road model");
 
   return (
     <main className="flex h-dvh flex-col overflow-hidden bg-[#f4f6f9] font-sans text-slate-800">
@@ -141,7 +144,8 @@ export default function Home() {
 
         <div className="flex shrink-0 items-center gap-2">
           <button
-            className="inline-flex items-center gap-2 rounded-md bg-teal-700 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+            className="inline-flex items-center gap-2 rounded-md bg-teal-700 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:cursor-wait disabled:opacity-60"
+            disabled={isRestoring || isSaving}
             onClick={() => fileInputRef.current?.click()}
             type="button"
           >
@@ -159,12 +163,19 @@ export default function Home() {
                 strokeWidth="1.8"
               />
             </svg>
-            <span>{modelUrl ? "Upload another model" : "Upload model"}</span>
+            <span>
+              {isSaving
+                ? "Saving model…"
+                : modelUrl
+                  ? "Upload another model"
+                  : "Upload model"}
+            </span>
           </button>
           <input
             ref={fileInputRef}
             accept=".glb,model/gltf-binary"
             className="hidden"
+            disabled={isRestoring || isSaving}
             onChange={handleFileChange}
             type="file"
           />
@@ -193,6 +204,8 @@ export default function Home() {
           <GlbViewer
             key={modelUrl}
             modelName={modelName ?? "Model"}
+            onRename={renameElement}
+            renamedElements={renamedElements}
             url={modelUrl}
           />
         ) : (
@@ -214,11 +227,12 @@ export default function Home() {
                   3D
                 </div>
                 <h2 className="text-base font-semibold text-slate-800">
-                  No model loaded
+                  {isRestoring ? "Restoring saved model" : "No model loaded"}
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-slate-500">
-                  Choose a GLB exported from your CAD software, or drag one into
-                  this workspace.
+                  {isRestoring
+                    ? "Loading your saved GLB from this browser..."
+                    : "Choose a GLB exported from your CAD software, or drag one into this workspace."}
                 </p>
                 <p className="mt-4 text-xs text-slate-400">
                   Left-drag to orbit · right-drag to pan · scroll to zoom
@@ -240,10 +254,16 @@ export default function Home() {
 
       <footer className="flex h-7 shrink-0 items-center justify-between bg-white px-4 text-[10px] text-slate-500 sm:px-6">
         <span>
-          {modelUrl ? "Model stays on this device" : "Ready to load a model"}
+          {modelUrl
+            ? "Saved in this browser"
+            : isRestoring
+              ? "Restoring saved model"
+              : "Ready to load a model"}
         </span>
         <span className="hidden sm:inline">
-          {modelUrl ? "GLB · local session" : "DWG files must be converted to GLB"}
+          {modelUrl
+            ? "GLB · IndexedDB"
+            : "DWG files must be converted to GLB"}
         </span>
       </footer>
     </main>
