@@ -8,7 +8,7 @@ import {
   useBounds,
   type BoundsApi,
 } from "@react-three/drei";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, type ThreeEvent } from "@react-three/fiber";
 import {
   useEffect,
   useMemo,
@@ -233,46 +233,52 @@ function getExpandableIds(node: ModelTreeNode): string[] {
     : [];
 }
 
+function getAncestorIds(
+  node: ModelTreeNode,
+  targetId: string,
+  ancestors: string[] = [],
+): string[] | null {
+  if (node.id === targetId) return ancestors;
+
+  for (const child of node.children) {
+    const result = getAncestorIds(child, targetId, [...ancestors, node.id]);
+    if (result) return result;
+  }
+
+  return null;
+}
+
 function ModelElements({
   tree,
   stats,
   selectedIds,
+  expandedIds,
   onSelect,
   onToggle,
   onSetAllVisible,
+  onToggleExpanded,
+  onSetAllExpanded,
 }: {
   tree: ModelTreeNode;
   stats: ModelStats;
   selectedIds: Set<string>;
+  expandedIds: Set<string>;
   onSelect: (id: string, additive: boolean) => void;
   onToggle: (object: Object3D) => void;
   onSetAllVisible: (visible: boolean) => void;
+  onToggleExpanded: (id: string) => void;
+  onSetAllExpanded: (expanded: boolean) => void;
 }) {
   const [search, setSearch] = useState("");
-  const [expandedIds, setExpandedIds] = useState(
-    () => new Set(getExpandableIds(tree)),
-  );
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [labels, setLabels] = useState<Record<string, string>>({});
   const cancelRenameRef = useRef(false);
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
   const query = search.trim().toLowerCase();
   const allVisible = stats.visibleElements === stats.elements;
   const expandableIds = useMemo(() => getExpandableIds(tree), [tree]);
   const allExpanded = expandableIds.every((id) => expandedIds.has(id));
-
-  function toggleExpanded(id: string) {
-    setExpandedIds((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  function setAllExpanded(expanded: boolean) {
-    setExpandedIds(new Set(expanded ? expandableIds : []));
-  }
 
   function beginRename(node: ModelTreeNode, label: string) {
     onSelect(node.id, false);
@@ -288,6 +294,13 @@ function ModelElements({
     }
     setRenamingId(null);
   }
+
+  useEffect(() => {
+    const selectedId = [...selectedIds].pop();
+    if (selectedId) {
+      rowRefs.current.get(selectedId)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [expandedIds, selectedIds]);
 
   function renderNode(
     node: ModelTreeNode,
@@ -312,7 +325,16 @@ function ModelElements({
     const isEditing = renamingId === node.id;
 
     return (
-      <div key={node.id} role="treeitem" aria-expanded={hasChildren ? expanded : undefined} aria-selected={isSelected}>
+      <div
+        key={node.id}
+        ref={(element) => {
+          if (element) rowRefs.current.set(node.id, element);
+          else rowRefs.current.delete(node.id);
+        }}
+        role="treeitem"
+        aria-expanded={hasChildren ? expanded : undefined}
+        aria-selected={isSelected}
+      >
         <div
           className={`group flex h-10 min-w-0 items-center gap-1 rounded-r-md pr-2 text-[13px] transition-colors ${
             isSelected
@@ -331,7 +353,7 @@ function ModelElements({
               className="grid size-5 shrink-0 place-items-center rounded text-slate-500 hover:bg-black/5"
               onClick={(event) => {
                 event.stopPropagation();
-                toggleExpanded(node.id);
+                onToggleExpanded(node.id);
               }}
               type="button"
             >
@@ -462,7 +484,7 @@ function ModelElements({
           <button
             className="font-medium text-slate-500 hover:text-teal-700"
             disabled={allExpanded}
-            onClick={() => setAllExpanded(true)}
+            onClick={() => onSetAllExpanded(true)}
             type="button"
           >
             Expand all
@@ -470,7 +492,7 @@ function ModelElements({
           <button
             className="font-medium text-slate-500 hover:text-teal-700"
             disabled={!expandedIds.size}
-            onClick={() => setAllExpanded(false)}
+            onClick={() => onSetAllExpanded(false)}
             type="button"
           >
             Collapse all
@@ -511,6 +533,10 @@ export default function GlbViewer({ url, modelName }: GlbViewerProps) {
   } | null>(null);
   const [, setVisibilityRevision] = useState(0);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [expandedModel, setExpandedModel] = useState<{
+    treeId: string;
+    ids: Set<string>;
+  } | null>(null);
   const boundsRef = useRef<BoundsApi | null>(null);
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
 
@@ -520,6 +546,15 @@ export default function GlbViewer({ url, modelName }: GlbViewerProps) {
   const tree = useMemo(
     () => (gltf ? createSceneTree(gltf.scene) : null),
     [gltf],
+  );
+  const expandedIds = useMemo(
+    () =>
+      !tree
+        ? new Set<string>()
+        : expandedModel?.treeId === tree.id
+          ? expandedModel.ids
+          : new Set(getExpandableIds(tree)),
+    [expandedModel, tree],
   );
   const stats = tree ? getModelStats(tree) : null;
 
@@ -604,12 +639,54 @@ export default function GlbViewer({ url, modelName }: GlbViewerProps) {
   }, [gltf, selectedIds]);
 
   function selectElement(id: string, additive: boolean) {
+    if (!id) {
+      setSelectedIds(new Set());
+      return;
+    }
+
+    const isDeselecting = additive && selectedIds.has(id);
+    if (!isDeselecting && tree) {
+      const ancestors = getAncestorIds(tree, id) ?? [];
+      if (ancestors.length) {
+        setExpandedModel((current) => {
+          const ids =
+            current?.treeId === tree.id
+              ? current.ids
+              : new Set(getExpandableIds(tree));
+          const next = new Set(ids);
+          for (const ancestor of ancestors) next.add(ancestor);
+          return { treeId: tree.id, ids: next };
+        });
+      }
+    }
+
     setSelectedIds((current) => {
-      if (!id) return new Set();
       const next = new Set(additive ? current : []);
       if (additive && next.has(id)) next.delete(id);
       else next.add(id);
       return next;
+    });
+  }
+
+  function toggleExpanded(id: string) {
+    if (!tree) return;
+    setExpandedModel((current) => {
+      const ids =
+        current?.treeId === tree.id
+          ? current.ids
+          : new Set(getExpandableIds(tree));
+      const next = new Set(ids);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return { treeId: tree.id, ids: next };
+    });
+  }
+
+  function setAllExpanded(expanded: boolean) {
+    if (!tree) return;
+    setExpandedModel({
+      treeId: tree.id,
+      ids: new Set(expanded ? getExpandableIds(tree) : []),
     });
   }
 
@@ -658,8 +735,11 @@ export default function GlbViewer({ url, modelName }: GlbViewerProps) {
       {gltf && tree && stats ? (
         <ModelElements
           onSetAllVisible={setAllVisible}
+          onSetAllExpanded={setAllExpanded}
           onSelect={selectElement}
           onToggle={toggleVisibility}
+          onToggleExpanded={toggleExpanded}
+          expandedIds={expandedIds}
           selectedIds={selectedIds}
           stats={stats}
           tree={tree}
@@ -690,7 +770,16 @@ export default function GlbViewer({ url, modelName }: GlbViewerProps) {
               <BoundsBridge boundsRef={boundsRef} />
               <Center>
                 <group rotation={[-Math.PI / 2, 0, 0]}>
-                  <primitive object={gltf.scene} />
+                  <primitive
+                    object={gltf.scene}
+                    onClick={(event: ThreeEvent<MouseEvent>) => {
+                      event.stopPropagation();
+                      selectElement(
+                        event.object.uuid,
+                        event.nativeEvent.ctrlKey || event.nativeEvent.metaKey,
+                      );
+                    }}
+                  />
                 </group>
               </Center>
             </Bounds>
