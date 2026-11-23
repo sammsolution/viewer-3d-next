@@ -196,12 +196,16 @@ function getComponentMeasurements(mesh: Mesh, geometry: BufferGeometry) {
   return { center, size: bounds.getSize(new Vector3()) };
 }
 
-function createComponentMesh(source: Mesh, geometry: BufferGeometry) {
+function createComponentMesh(
+  source: Mesh,
+  geometry: BufferGeometry,
+  hideFromModelTree = true,
+) {
   const component = new Mesh(geometry, source.material);
   component.castShadow = source.castShadow;
   component.receiveShadow = source.receiveShadow;
   component.renderOrder = source.renderOrder;
-  component.userData.hideFromModelTree = true;
+  component.userData.hideFromModelTree = hideFromModelTree;
   return component;
 }
 
@@ -284,8 +288,8 @@ function splitMergedColumnMeshes(scene: Object3D) {
         }
       }
 
-      const component = createComponentMesh(candidate.mesh, geometry);
       if (closestColumn && closestDistance <= COLUMN_MATCH_DISTANCE) {
+        const component = createComponentMesh(candidate.mesh, geometry);
         candidate.mesh.add(component);
         closestColumn.group.attach(component);
       } else if (isStandaloneColumn(geometry)) {
@@ -293,6 +297,7 @@ function splitMergedColumnMeshes(scene: Object3D) {
         column.name = `Column ${columns.length + 1}`;
         column.userData.isColumnGroup = true;
         primary.mesh.add(column);
+        const component = createComponentMesh(candidate.mesh, geometry);
         candidate.mesh.add(component);
         column.attach(component);
         columns.push({ group: column, center });
@@ -302,6 +307,12 @@ function splitMergedColumnMeshes(scene: Object3D) {
           otherGeometry.name = "Other geometry";
           candidate.mesh.add(otherGeometry);
         }
+        const component = createComponentMesh(
+          candidate.mesh,
+          geometry,
+          false,
+        );
+        component.name = `Part ${otherGeometry.children.length + 1}`;
         otherGeometry.add(component);
       }
     }
