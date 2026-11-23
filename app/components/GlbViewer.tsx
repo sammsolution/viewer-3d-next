@@ -617,7 +617,9 @@ function ModelElements({
   const query = search.trim().toLowerCase();
   const allVisible = stats.visibleElements === stats.elements;
   const expandableIds = useMemo(() => getExpandableIds(tree), [tree]);
-  const allExpanded = expandableIds.every((id) => expandedIds.has(id));
+  const allExpanded =
+    expandableIds.length > 0 &&
+    expandableIds.every((id) => expandedIds.has(id));
 
   function beginRename(node: ModelTreeNode, label: string) {
     onSelect(node.id, false);
@@ -807,35 +809,27 @@ function ModelElements({
             value={search}
           />
         </label>
-        <div className="mt-2 flex items-center justify-between text-[10px]">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 text-[10px]">
           <span className="text-slate-400">
             {stats.visibleElements} of {stats.elements} visible
           </span>
-          <button
-            className="font-medium text-teal-700 hover:text-teal-900"
-            onClick={() => onSetAllVisible(!allVisible)}
-            type="button"
-          >
-            {allVisible ? "Hide all" : "Show all"}
-          </button>
-        </div>
-        <div className="mt-2 flex items-center gap-3 text-[10px]">
-          <button
-            className="font-medium text-slate-500 hover:text-teal-700"
-            disabled={allExpanded}
-            onClick={() => onSetAllExpanded(true)}
-            type="button"
-          >
-            Expand all
-          </button>
-          <button
-            className="font-medium text-slate-500 hover:text-teal-700"
-            disabled={!expandedIds.size}
-            onClick={() => onSetAllExpanded(false)}
-            type="button"
-          >
-            Collapse all
-          </button>
+          <div className="ml-auto flex shrink-0 items-center gap-3">
+            <button
+              className="whitespace-nowrap font-medium text-slate-500 hover:text-teal-700"
+              disabled={!expandableIds.length}
+              onClick={() => onSetAllExpanded(!allExpanded)}
+              type="button"
+            >
+              {allExpanded ? "Collapse all" : "Expand all"}
+            </button>
+            <button
+              className="whitespace-nowrap font-medium text-teal-700 hover:text-teal-900"
+              onClick={() => onSetAllVisible(!allVisible)}
+              type="button"
+            >
+              {allVisible ? "Hide all" : "Show all"}
+            </button>
+          </div>
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto py-1">
