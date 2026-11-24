@@ -56,6 +56,7 @@ export interface GlbViewerProps {
   renamedElements: Record<string, string>;
   elementSeparations: ElementSeparation[];
   onSeparateElement: (separation: ElementSeparation) => void;
+  onRestoreElementSeparation: (stableId: string) => void;
   onRename: (stableId: string, name: string) => void;
   filterModels: FilterModel[];
   activeFilterId: string | null;

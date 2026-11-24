@@ -47,6 +47,8 @@ export function MainView({
   modelName,
   stats,
   onExportModel,
+  onRestoreSeparation,
+  restorableSeparation,
   selectedColumn,
   onSeparateColumn,
   onPick,
@@ -57,6 +59,8 @@ export function MainView({
   modelName: string;
   stats: ModelStats | null;
   onExportModel: () => Promise<void>;
+  onRestoreSeparation: (stableId: string) => void;
+  restorableSeparation: { stableId: string; name: string } | null;
   selectedColumn: {
     stableId: string;
     name: string;
@@ -260,6 +264,22 @@ export function MainView({
                   type="button"
                 >
                   {exporting ? "Exporting..." : "Export GLB"}
+                </button>
+                <button
+                  className="h-8 rounded-md border border-slate-200 bg-white/95 px-2.5 text-[10px] font-medium text-slate-600 shadow-sm transition hover:bg-white hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 sm:text-xs"
+                  disabled={!restorableSeparation}
+                  onClick={() =>
+                    restorableSeparation &&
+                    onRestoreSeparation(restorableSeparation.stableId)
+                  }
+                  title={
+                    restorableSeparation
+                      ? `Restore ${restorableSeparation.name} to its unsplit state`
+                      : "Select a separated element to restore it"
+                  }
+                  type="button"
+                >
+                  Restore
                 </button>
                 <button
                   className="h-8 rounded-md border border-teal-200 bg-white/95 px-2.5 text-[10px] font-medium text-teal-700 shadow-sm transition hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 sm:text-xs"

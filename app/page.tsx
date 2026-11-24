@@ -29,6 +29,9 @@ export default function Home() {
   const addElementSeparation = useModelStore(
     (state) => state.addElementSeparation,
   );
+  const restoreElementSeparation = useModelStore(
+    (state) => state.restoreElementSeparation,
+  );
   const createFilterModel = useModelStore((state) => state.createFilterModel);
   const importFilterModel = useModelStore((state) => state.importFilterModel);
   const deleteFilterModel = useModelStore((state) => state.deleteFilterModel);
@@ -247,6 +250,7 @@ export default function Home() {
             onRename={renameElement}
             elementSeparations={elementSeparations}
             onSeparateElement={addElementSeparation}
+            onRestoreElementSeparation={restoreElementSeparation}
             renamedElements={renamedElements}
             url={modelUrl}
             filterModels={filterModels}

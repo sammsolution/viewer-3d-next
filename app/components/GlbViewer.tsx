@@ -61,6 +61,7 @@ export default function GlbViewer({
   renamedElements,
   elementSeparations,
   onSeparateElement,
+  onRestoreElementSeparation,
   onRename,
   filterModels,
   activeFilterId,
@@ -74,6 +75,7 @@ export default function GlbViewer({
     url: string;
     message: string;
   } | null>(null);
+  const [sceneRevision, setSceneRevision] = useState(0);
   const [, setVisibilityRevision] = useState(0);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [addingToRegion, setAddingToRegion] = useState<{
@@ -144,6 +146,24 @@ export default function GlbViewer({
       return null;
     }
   }, [selectedIds, tree, treeNodeIndexes]);
+  const restorableSeparation = useMemo(() => {
+    if (selectedIds.size !== 1 || !tree) return null;
+    const selectedNode = treeNodeIndexes.byId.get([...selectedIds][0]);
+    if (!selectedNode) return null;
+
+    const ancestors = (getAncestorIds(tree, selectedNode.id) ?? [])
+      .reverse()
+      .map((id) => treeNodeIndexes.byId.get(id))
+      .filter((node): node is ModelTreeNode => node !== undefined);
+    const splitNode = [selectedNode, ...ancestors].find((node) =>
+      elementSeparations.some(
+        (separation) => separation.stableId === node.stableId,
+      ),
+    );
+    return splitNode
+      ? { stableId: splitNode.stableId, name: splitNode.label }
+      : null;
+  }, [elementSeparations, selectedIds, tree, treeNodeIndexes]);
 
   useEffect(() => {
     latestModelStructure.current = { renamedElements, elementSeparations };
@@ -206,7 +226,7 @@ export default function GlbViewer({
     return () => {
       cancelled = true;
     };
-  }, [url]);
+  }, [sceneRevision, url]);
 
   useEffect(() => {
     if (!gltf) return;
@@ -416,6 +436,16 @@ export default function GlbViewer({
     }
   }
 
+  function restoreSeparation(stableId: string) {
+    onRestoreElementSeparation(stableId);
+    restoreHighlightsRef.current?.();
+    setSelectedIds(new Set());
+    setExpandedModel(null);
+    setLoadFailure(null);
+    setLoadedModel(null);
+    setSceneRevision((revision) => revision + 1);
+  }
+
   async function exportModel() {
     if (!gltf) throw new Error("No GLB model is loaded.");
 
@@ -499,10 +529,12 @@ export default function GlbViewer({
         loading={loading}
         modelName={modelName}
         onExportModel={exportModel}
+        onRestoreSeparation={restoreSeparation}
         onSeparateColumn={separateSelectedColumn}
         onPick={(object, additive) =>
           selectElement(getModelSelectionId(object), additive, true, object)
         }
+        restorableSeparation={restorableSeparation}
         selectedColumn={selectedColumn}
         stats={stats}
       />

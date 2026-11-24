@@ -20,6 +20,7 @@ interface ModelStore {
   saveModel: (file: File) => Promise<void>;
   renameElement: (stableId: string, name: string) => void;
   addElementSeparation: (separation: ElementSeparation) => void;
+  restoreElementSeparation: (stableId: string) => void;
   createFilterModel: (name: string) => string | null;
   importFilterModel: (filter: Omit<FilterModel, "id">) => string | null;
   renameFilterModel: (id: string, name: string) => void;
@@ -181,6 +182,46 @@ export const useModelStore = create<ModelStore>((set, get) => {
           elementSeparations: [...model.elementSeparations, separation],
         },
         "Could not save the element separation.",
+      );
+    },
+    restoreElementSeparation: (stableId) => {
+      const model = get().model;
+      if (!model) return;
+
+      const descendantPrefix = `${stableId}.`;
+      const isRestoredDescendant = (id: string) =>
+        id.startsWith(descendantPrefix);
+      const renamedElements = Object.fromEntries(
+        Object.entries(model.renamedElements).filter(
+          ([id]) => !isRestoredDescendant(id),
+        ),
+      );
+      const filterModels = model.filterModels.map((filter) => ({
+        ...filter,
+        sensor_lists: filter.sensor_lists.map((region) => {
+          const retained = region.element_ids
+            .map((id, index) => ({ id, index }))
+            .filter(({ id }) => !isRestoredDescendant(id));
+          return {
+            ...region,
+            element_ids: retained.map(({ id }) => id),
+            elements: retained.map(({ index }) => region.elements[index]),
+          };
+        }),
+      }));
+
+      persistModelUpdate(
+        {
+          ...model,
+          renamedElements,
+          filterModels,
+          elementSeparations: model.elementSeparations.filter(
+            (separation) =>
+              separation.stableId !== stableId &&
+              !isRestoredDescendant(separation.stableId),
+          ),
+        },
+        "Could not restore the separated element.",
       );
     },
     createFilterModel: (name) => {
