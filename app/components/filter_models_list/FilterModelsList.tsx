@@ -192,6 +192,11 @@ export function FilterModelsList({
   const [newRegionType, setNewRegionType] =
     useState<FilterRegionType>("sensor");
   const [newRegionTags, setNewRegionTags] = useState("");
+  const [editingRegionId, setEditingRegionId] = useState<string | null>(null);
+  const [editRegionName, setEditRegionName] = useState("");
+  const [editRegionType, setEditRegionType] =
+    useState<FilterRegionType>("sensor");
+  const [editRegionTags, setEditRegionTags] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
   const [isImporting, setIsImporting] = useState(false);
   const importInputRef = useRef<HTMLInputElement>(null);
@@ -234,6 +239,33 @@ export function FilterModelsList({
       setNewRegionType("sensor");
       setIsCreatingRegion(false);
     }
+  }
+
+  function beginEditRegion(region: FilterRegion) {
+    onSetAddingToRegion(null);
+    setIsCreatingRegion(false);
+    setEditingRegionId(region.id);
+    setEditRegionName(region.region_name);
+    setEditRegionType(region.type);
+    setEditRegionTags(region.tags.join(", "));
+  }
+
+  function updateRegion(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = editRegionName.trim();
+    if (!activeFilter || !editingRegionId || !name) return;
+    const tags = editRegionTags
+      .split(",")
+      .map((tag) => tag.trim())
+      .filter(Boolean);
+    filterActions.updateRegion(
+      activeFilter.id,
+      editingRegionId,
+      name,
+      editRegionType,
+      tags,
+    );
+    setEditingRegionId(null);
   }
 
   async function importFilter(event: React.ChangeEvent<HTMLInputElement>) {
@@ -365,6 +397,7 @@ export function FilterModelsList({
               }`}
               onClick={() => {
                 onSetAddingToRegion(null);
+                setEditingRegionId(null);
                 filterActions.setActiveFilterModel(null);
               }}
               type="button"
@@ -382,6 +415,7 @@ export function FilterModelsList({
                 key={filter.id}
                 onClick={() => {
                   onSetAddingToRegion(null);
+                  setEditingRegionId(null);
                   filterActions.setActiveFilterModel(filter.id);
                 }}
                 title={filter.model_name}
@@ -570,6 +604,18 @@ export function FilterModelsList({
                             </p>
                           </div>
                           <button
+                            aria-label={`Edit region ${region.region_name}`}
+                            className="shrink-0 rounded px-1.5 py-1 text-[9px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                            onClick={() =>
+                              editingRegionId === region.id
+                                ? setEditingRegionId(null)
+                                : beginEditRegion(region)
+                            }
+                            type="button"
+                          >
+                            {editingRegionId === region.id ? "Cancel" : "Edit"}
+                          </button>
+                          <button
                             aria-pressed={isAdding}
                             className={`shrink-0 rounded px-1.5 py-1 text-[9px] font-semibold ${
                               isAdding
@@ -595,6 +641,9 @@ export function FilterModelsList({
                             className="shrink-0 rounded px-1 py-1 text-[9px] text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                             onClick={() => {
                               if (isAdding) onSetAddingToRegion(null);
+                              if (editingRegionId === region.id) {
+                                setEditingRegionId(null);
+                              }
                               filterActions.deleteRegion(
                                 activeFilter.id,
                                 region.id,
@@ -605,6 +654,52 @@ export function FilterModelsList({
                             ×
                           </button>
                         </div>
+                        {editingRegionId === region.id && (
+                          <form
+                            className="mt-2 grid gap-1.5 rounded-md border border-slate-200 bg-slate-50 p-2"
+                            onSubmit={updateRegion}
+                          >
+                            <input
+                              aria-label="Edit region name"
+                              autoFocus
+                              className="h-7 rounded border border-slate-200 bg-white px-2 text-xs outline-none focus:border-teal-500"
+                              onChange={(event) =>
+                                setEditRegionName(event.currentTarget.value)
+                              }
+                              value={editRegionName}
+                            />
+                            <select
+                              aria-label="Edit region type"
+                              className="h-7 rounded border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-teal-500"
+                              onChange={(event) => {
+                                const type = event.currentTarget.value;
+                                if (type === "sensor" || type === "target") {
+                                  setEditRegionType(type);
+                                }
+                              }}
+                              value={editRegionType}
+                            >
+                              <option value="sensor">Sensor</option>
+                              <option value="target">Target</option>
+                            </select>
+                            <input
+                              aria-label="Edit region tags"
+                              className="h-7 rounded border border-slate-200 bg-white px-2 text-xs outline-none focus:border-teal-500"
+                              onChange={(event) =>
+                                setEditRegionTags(event.currentTarget.value)
+                              }
+                              placeholder="Tags, comma separated"
+                              value={editRegionTags}
+                            />
+                            <button
+                              className="h-7 rounded bg-teal-700 text-[10px] font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                              disabled={!editRegionName.trim()}
+                              type="submit"
+                            >
+                              Save changes
+                            </button>
+                          </form>
+                        )}
                         {region.tags.length > 0 && (
                           <div className="mt-1 flex flex-wrap gap-1">
                             {region.tags.map((tag) => (

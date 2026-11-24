@@ -17,6 +17,13 @@ export interface FilterModelActions {
     type: FilterRegionType,
     tags: string[],
   ) => string | null;
+  updateRegion: (
+    filterId: string,
+    regionId: string,
+    name: string,
+    type: FilterRegionType,
+    tags: string[],
+  ) => void;
   deleteRegion: (filterId: string, regionId: string) => void;
   addRegionElement: (
     filterId: string,

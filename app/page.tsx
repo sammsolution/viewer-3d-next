@@ -39,6 +39,7 @@ export default function Home() {
     (state) => state.setActiveFilterModel,
   );
   const createRegion = useModelStore((state) => state.createRegion);
+  const updateRegion = useModelStore((state) => state.updateRegion);
   const deleteRegion = useModelStore((state) => state.deleteRegion);
   const addRegionElement = useModelStore((state) => state.addRegionElement);
   const removeRegionElement = useModelStore(
@@ -58,6 +59,7 @@ export default function Home() {
       deleteFilterModel,
       setActiveFilterModel,
       createRegion,
+      updateRegion,
       deleteRegion,
       addRegionElement,
       removeRegionElement,
@@ -71,6 +73,7 @@ export default function Home() {
       deleteRegion,
       removeRegionElement,
       setActiveFilterModel,
+      updateRegion,
     ],
   );
 

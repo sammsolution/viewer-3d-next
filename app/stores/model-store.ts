@@ -32,6 +32,13 @@ interface ModelStore {
     type: FilterRegionType,
     tags: string[],
   ) => string | null;
+  updateRegion: (
+    filterId: string,
+    regionId: string,
+    name: string,
+    type: FilterRegionType,
+    tags: string[],
+  ) => void;
   deleteRegion: (filterId: string, regionId: string) => void;
   addRegionElement: (
     filterId: string,
@@ -315,6 +322,27 @@ export const useModelStore = create<ModelStore>((set, get) => {
         "Could not save the region.",
       );
       return id;
+    },
+    updateRegion: (filterId, regionId, name, type, tags) => {
+      const model = get().model;
+      const regionExists = model?.filterModels.some(
+        (filter) =>
+          filter.id === filterId &&
+          filter.sensor_lists.some((region) => region.id === regionId),
+      );
+      if (!model || !regionExists) return;
+
+      persistModelUpdate(
+        updateFilter(model, filterId, (filter) => ({
+          ...filter,
+          sensor_lists: filter.sensor_lists.map((region) =>
+            region.id === regionId
+              ? { ...region, region_name: name, type, tags }
+              : region,
+          ),
+        })),
+        "Could not update the region.",
+      );
     },
     deleteRegion: (filterId, regionId) => {
       const model = get().model;
