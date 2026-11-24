@@ -317,7 +317,7 @@ export const useModelStore = create<ModelStore>((set, get) => {
       persistModelUpdate(
         updateFilter(model, filterId, (filter) => ({
           ...filter,
-          sensor_lists: [...filter.sensor_lists, region],
+          sensor_lists: [region, ...filter.sensor_lists],
         })),
         "Could not save the region.",
       );
