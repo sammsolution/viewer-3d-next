@@ -19,6 +19,7 @@ interface ModelStore {
   saveModel: (file: File) => Promise<void>;
   renameElement: (stableId: string, name: string) => void;
   createFilterModel: (name: string) => string | null;
+  importFilterModel: (filter: Omit<FilterModel, "id">) => string | null;
   renameFilterModel: (id: string, name: string) => void;
   deleteFilterModel: (id: string) => void;
   setActiveFilterModel: (id: string | null) => void;
@@ -176,6 +177,21 @@ export const useModelStore = create<ModelStore>((set, get) => {
           activeFilterId: id,
         },
         "Could not save the filter model.",
+      );
+      return id;
+    },
+    importFilterModel: (filter) => {
+      const model = get().model;
+      if (!model) return null;
+
+      const id = crypto.randomUUID();
+      persistModelUpdate(
+        {
+          ...model,
+          filterModels: [...model.filterModels, { ...filter, id }],
+          activeFilterId: id,
+        },
+        "Could not import the filter model.",
       );
       return id;
     },

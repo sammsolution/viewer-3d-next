@@ -1,8 +1,117 @@
 "use client";
 
-import { useState } from "react";
-import type { FilterModel, FilterRegionType } from "../../lib/model-storage";
+import { useRef, useState } from "react";
+import type {
+  FilterModel,
+  FilterRegion,
+  FilterRegionType,
+} from "../../lib/model-storage";
 import type { FilterModelActions } from "../viewer-types";
+
+function getObject(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function getStringList(value: unknown, field: string): string[] {
+  if (
+    !Array.isArray(value) ||
+    !value.every((item) => typeof item === "string")
+  ) {
+    throw new Error(`"${field}" must be an array of strings.`);
+  }
+  return value;
+}
+
+function parseImportedFilterModel(
+  value: unknown,
+  resolveElementId: (name: string) => string | null,
+): Omit<FilterModel, "id"> {
+  const parsed = getObject(value);
+  if (!parsed) throw new Error("The JSON root must be an object.");
+
+  if (typeof parsed.model_name !== "string" || !parsed.model_name.trim()) {
+    throw new Error('"model_name" must be a non-empty string.');
+  }
+  if (!Array.isArray(parsed.sensor_lists)) {
+    throw new Error('"sensor_lists" must be an array.');
+  }
+
+  const sensorLists = parsed.sensor_lists.map((value, regionIndex) => {
+    const region = getObject(value);
+    if (!region) {
+      throw new Error(`Region ${regionIndex + 1} must be an object.`);
+    }
+    if (typeof region.region_name !== "string" || !region.region_name.trim()) {
+      throw new Error(
+        `Region ${regionIndex + 1} must have a non-empty "region_name".`,
+      );
+    }
+    if (typeof region.type !== "string") {
+      throw new Error(`Region "${region.region_name}" must have a type.`);
+    }
+
+    const normalizedType = region.type.toLowerCase();
+    if (normalizedType !== "sensor" && normalizedType !== "target") {
+      throw new Error(
+        `Region "${region.region_name}" type must be "sensor" or "target".`,
+      );
+    }
+
+    const elements = getStringList(
+      region.elements,
+      `sensor_lists[${regionIndex}].elements`,
+    );
+    const tags =
+      region.tags === undefined
+        ? []
+        : getStringList(region.tags, `sensor_lists[${regionIndex}].tags`);
+    const importedIds =
+      region.element_ids === undefined
+        ? null
+        : getStringList(
+            region.element_ids,
+            `sensor_lists[${regionIndex}].element_ids`,
+          );
+    if (importedIds && importedIds.length !== elements.length) {
+      throw new Error(
+        `Region "${region.region_name}" must have one element_id per element.`,
+      );
+    }
+
+    const uniqueElements = new Map<string, string>();
+    elements.forEach((name, elementIndex) => {
+      const stableId =
+        (importedIds?.[elementIndex] &&
+        resolveElementId(importedIds[elementIndex])
+          ? importedIds[elementIndex]
+          : null) ?? resolveElementId(name);
+      if (!stableId) {
+        throw new Error(
+          `Element "${name}" in region "${region.region_name}" was not found in the current model.`,
+        );
+      }
+      if (!uniqueElements.has(stableId)) uniqueElements.set(stableId, name);
+    });
+
+    const entries = [...uniqueElements.entries()];
+    const importedRegion: FilterRegion = {
+      id: crypto.randomUUID(),
+      region_name: region.region_name.trim(),
+      type: normalizedType as FilterRegionType,
+      elements: entries.map(([, name]) => name),
+      element_ids: entries.map(([stableId]) => stableId),
+      tags: tags.map((tag) => tag.trim()).filter(Boolean),
+    };
+    return importedRegion;
+  });
+
+  return {
+    model_name: parsed.model_name.trim(),
+    sensor_lists: sensorLists,
+  };
+}
 
 export function FilterModelsList({
   filterModels,
@@ -11,6 +120,7 @@ export function FilterModelsList({
   addingToRegion,
   onSetAddingToRegion,
   onSelectStableElement,
+  resolveElementId,
 }: {
   filterModels: FilterModel[];
   activeFilterId: string | null;
@@ -20,6 +130,7 @@ export function FilterModelsList({
     target: { filterId: string; regionId: string } | null,
   ) => void;
   onSelectStableElement: (stableId: string) => void;
+  resolveElementId: (name: string) => string | null;
 }) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isCreatingFilter, setIsCreatingFilter] = useState(false);
@@ -29,6 +140,9 @@ export function FilterModelsList({
   const [newRegionType, setNewRegionType] =
     useState<FilterRegionType>("sensor");
   const [newRegionTags, setNewRegionTags] = useState("");
+  const [importError, setImportError] = useState<string | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
   const activeFilter =
     filterModels.find((filter) => filter.id === activeFilterId) ?? null;
   const activeAddingRegionId =
@@ -68,6 +182,68 @@ export function FilterModelsList({
       setNewRegionType("sensor");
       setIsCreatingRegion(false);
     }
+  }
+
+  async function importFilter(event: React.ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+
+    setImportError(null);
+    setIsImporting(true);
+    try {
+      const parsed: unknown = JSON.parse(await file.text());
+      const importedFilter = parseImportedFilterModel(
+        parsed,
+        resolveElementId,
+      );
+      if (!filterActions.importFilterModel(importedFilter)) {
+        throw new Error("The filter model could not be imported.");
+      }
+      onSetAddingToRegion(null);
+    } catch (error) {
+      setImportError(
+        error instanceof Error
+          ? error.message
+          : "The filter model JSON could not be read.",
+      );
+    } finally {
+      setIsImporting(false);
+    }
+  }
+
+  function exportActiveFilter() {
+    if (!activeFilter) return;
+
+    const json = JSON.stringify(
+      {
+        id: activeFilter.id,
+        model_name: activeFilter.model_name,
+        sensor_lists: activeFilter.sensor_lists.map((region) => ({
+          region_name: region.region_name,
+          type: region.type,
+          elements: region.elements,
+          element_ids: region.element_ids,
+          tags: region.tags,
+        })),
+      },
+      null,
+      2,
+    );
+    const blobUrl = URL.createObjectURL(
+      new Blob([json], { type: "application/json" }),
+    );
+    const link = document.createElement("a");
+    const fileName = activeFilter.model_name
+      .replace(/[<>:"/\\|?*\u0000-\u001F]/g, "-")
+      .replace(/[. ]+$/g, "");
+    link.href = blobUrl;
+    link.download = `${fileName || "filter-model"}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 0);
   }
 
   return (
@@ -168,6 +344,23 @@ export function FilterModelsList({
             >
               +
             </button>
+            <input
+              accept=".json,application/json"
+              className="hidden"
+              onChange={importFilter}
+              ref={importInputRef}
+              type="file"
+            />
+            <button
+              aria-label="Import filter model JSON"
+              className="shrink-0 rounded border border-slate-200 px-2 py-1 text-[10px] font-medium text-slate-600 hover:border-teal-500 hover:text-teal-700 disabled:opacity-50"
+              disabled={isImporting}
+              onClick={() => importInputRef.current?.click()}
+              title="Import filter model from JSON"
+              type="button"
+            >
+              {isImporting ? "Importing…" : "Import JSON"}
+            </button>
           </div>
           {isCreatingFilter && (
             <form
@@ -191,6 +384,14 @@ export function FilterModelsList({
               </button>
             </form>
           )}
+          {importError && (
+            <p
+              className="mx-2 mt-2 rounded border border-rose-200 bg-rose-50 px-2 py-1.5 text-[10px] leading-4 text-rose-700"
+              role="alert"
+            >
+              Could not import filter model: {importError}
+            </p>
+          )}
           {activeFilter && (
             <section className="min-h-0 flex-1 overflow-y-auto border-b border-slate-100 px-3 py-2">
               <div className="flex items-start justify-between gap-2">
@@ -202,17 +403,27 @@ export function FilterModelsList({
                     Base stays visible; filter elements are highlighted in teal.
                   </p>
                 </div>
-                <button
-                  aria-label={`Delete filter model ${activeFilter.model_name}`}
-                  className="shrink-0 rounded px-1.5 py-1 text-[10px] font-medium text-rose-600 hover:bg-rose-50"
-                  onClick={() => {
-                    onSetAddingToRegion(null);
-                    filterActions.deleteFilterModel(activeFilter.id);
-                  }}
-                  type="button"
-                >
-                  Delete
-                </button>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    className="rounded px-1.5 py-1 text-[10px] font-medium text-teal-700 hover:bg-teal-50"
+                    onClick={exportActiveFilter}
+                    title="Export this filter model as JSON"
+                    type="button"
+                  >
+                    Export JSON
+                  </button>
+                  <button
+                    aria-label={`Delete filter model ${activeFilter.model_name}`}
+                    className="rounded px-1.5 py-1 text-[10px] font-medium text-rose-600 hover:bg-rose-50"
+                    onClick={() => {
+                      onSetAddingToRegion(null);
+                      filterActions.deleteFilterModel(activeFilter.id);
+                    }}
+                    type="button"
+                  >
+                    Delete
+                  </button>
+                </div>
               </div>
               <div className="mt-2 flex items-center justify-between">
                 <h4 className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">

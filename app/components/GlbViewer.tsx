@@ -75,13 +75,18 @@ export default function GlbViewer({
   const treeNodeIndexes = useMemo(() => {
     const byId = new Map<string, ModelTreeNode>();
     const byStableId = new Map<string, ModelTreeNode>();
+    const byName = new Map<string, string>();
     function indexNode(node: ModelTreeNode) {
       byId.set(node.id, node);
       byStableId.set(node.stableId, node);
+      const normalizedName = node.label.trim().toLowerCase();
+      if (normalizedName && !byName.has(normalizedName)) {
+        byName.set(normalizedName, node.stableId);
+      }
       node.children.forEach(indexNode);
     }
     if (tree) indexNode(tree);
-    return { byId, byStableId };
+    return { byId, byStableId, byName };
   }, [tree]);
   const activeFilterElementIds = useMemo(() => {
     const activeFilter = filterModels.find(
@@ -310,6 +315,11 @@ export default function GlbViewer({
             addingToRegion={addingToRegion}
             filterActions={filterActions}
             filterModels={filterModels}
+            resolveElementId={(value) =>
+              treeNodeIndexes.byStableId.has(value)
+                ? value
+                : treeNodeIndexes.byName.get(value.trim().toLowerCase()) ?? null
+            }
             onSelectStableElement={(stableId) => {
               const node = treeNodeIndexes.byStableId.get(stableId);
               if (node) selectElement(node.id, false, false);

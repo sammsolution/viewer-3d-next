@@ -27,6 +27,7 @@ export default function Home() {
   const saveModel = useModelStore((state) => state.saveModel);
   const renameElement = useModelStore((state) => state.renameElement);
   const createFilterModel = useModelStore((state) => state.createFilterModel);
+  const importFilterModel = useModelStore((state) => state.importFilterModel);
   const deleteFilterModel = useModelStore((state) => state.deleteFilterModel);
   const setActiveFilterModel = useModelStore(
     (state) => state.setActiveFilterModel,
@@ -46,6 +47,7 @@ export default function Home() {
   const filterActions = useMemo(
     () => ({
       createFilterModel,
+      importFilterModel,
       deleteFilterModel,
       setActiveFilterModel,
       createRegion,
@@ -56,6 +58,7 @@ export default function Home() {
     [
       addRegionElement,
       createFilterModel,
+      importFilterModel,
       createRegion,
       deleteFilterModel,
       deleteRegion,

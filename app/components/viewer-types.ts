@@ -7,6 +7,7 @@ import type {
 
 export interface FilterModelActions {
   createFilterModel: (name: string) => string | null;
+  importFilterModel: (filter: Omit<FilterModel, "id">) => string | null;
   deleteFilterModel: (id: string) => void;
   setActiveFilterModel: (id: string | null) => void;
   createRegion: (
