@@ -12,6 +12,8 @@ import {
 } from "@react-three/drei";
 import { Canvas, type ThreeEvent } from "@react-three/fiber";
 import {
+  memo,
+  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
@@ -618,38 +620,20 @@ function getAncestorIds(
   return null;
 }
 
-function ModelElements({
+const SceneTreeRows = memo(function SceneTreeRows({
   tree,
-  stats,
+  query,
   selectedIds,
   expandedIds,
-  filterModels,
-  activeFilterId,
-  filterActions,
-  addingToRegion,
-  onSetAddingToRegion,
-  onSelectStableElement,
-  filterPanelHost,
   onRename,
   onSelect,
   onToggle,
-  onSetAllVisible,
   onToggleExpanded,
-  onSetAllExpanded,
 }: {
   tree: ModelTreeNode;
-  stats: ModelStats;
+  query: string;
   selectedIds: Set<string>;
   expandedIds: Set<string>;
-  filterModels: FilterModel[];
-  activeFilterId: string | null;
-  filterActions: FilterModelActions;
-  addingToRegion: { filterId: string; regionId: string } | null;
-  onSetAddingToRegion: (
-    target: { filterId: string; regionId: string } | null,
-  ) => void;
-  onSelectStableElement: (stableId: string) => void;
-  filterPanelHost: HTMLDivElement | null;
   onRename: (stableId: string, name: string) => void;
   onSelect: (
     id: string,
@@ -657,68 +641,12 @@ function ModelElements({
     assignToRegion?: boolean,
   ) => void;
   onToggle: (object: Object3D) => void;
-  onSetAllVisible: (visible: boolean) => void;
   onToggleExpanded: (id: string) => void;
-  onSetAllExpanded: (expanded: boolean) => void;
 }) {
-  const [search, setSearch] = useState("");
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
-  const [isCreatingFilter, setIsCreatingFilter] = useState(false);
-  const [newFilterName, setNewFilterName] = useState("");
-  const [isCreatingRegion, setIsCreatingRegion] = useState(false);
-  const [newRegionName, setNewRegionName] = useState("");
-  const [newRegionType, setNewRegionType] =
-    useState<FilterRegionType>("sensor");
-  const [newRegionTags, setNewRegionTags] = useState("");
   const cancelRenameRef = useRef(false);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
-  const query = search.trim().toLowerCase();
-  const activeFilter =
-    filterModels.find((filter) => filter.id === activeFilterId) ?? null;
-  const activeAddingRegionId =
-    activeFilterId && addingToRegion?.filterId === activeFilterId
-      ? addingToRegion.regionId
-      : null;
-  const allVisible = stats.visibleElements === stats.elements;
-  const expandableIds = useMemo(() => getExpandableIds(tree), [tree]);
-  const allExpanded =
-    expandableIds.length > 0 &&
-    expandableIds.every((id) => expandedIds.has(id));
-
-  function createFilter(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const name = newFilterName.trim();
-    if (!name) return;
-    if (filterActions.createFilterModel(name)) {
-      onSetAddingToRegion(null);
-      setNewFilterName("");
-      setIsCreatingFilter(false);
-    }
-  }
-
-  function createRegion(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const name = newRegionName.trim();
-    if (!activeFilter || !name) return;
-    const tags = newRegionTags
-      .split(",")
-      .map((tag) => tag.trim())
-      .filter(Boolean);
-    if (
-      filterActions.createRegion(
-        activeFilter.id,
-        name,
-        newRegionType,
-        tags,
-      )
-    ) {
-      setNewRegionName("");
-      setNewRegionTags("");
-      setNewRegionType("sensor");
-      setIsCreatingRegion(false);
-    }
-  }
 
   function beginRename(node: ModelTreeNode, label: string) {
     onSelect(node.id, false, false);
@@ -753,7 +681,9 @@ function ModelElements({
       label.toLowerCase().includes(query) ||
       node.object.type.toLowerCase().includes(query);
     const children = node.children
-      .map((child) => renderNode(child, depth + 1, parentVisible && node.object.visible))
+      .map((child) =>
+        renderNode(child, depth + 1, parentVisible && node.object.visible),
+      )
       .filter(Boolean);
 
     if (!matches && children.length === 0) return null;
@@ -865,6 +795,107 @@ function ModelElements({
         )}
       </div>
     );
+  }
+
+  return <div role="tree">{renderNode(tree)}</div>;
+});
+
+function ModelElements({
+  tree,
+  stats,
+  selectedIds,
+  expandedIds,
+  filterModels,
+  activeFilterId,
+  filterActions,
+  addingToRegion,
+  onSetAddingToRegion,
+  onSelectStableElement,
+  filterPanelHost,
+  onRename,
+  onSelect,
+  onToggle,
+  onSetAllVisible,
+  onToggleExpanded,
+  onSetAllExpanded,
+}: {
+  tree: ModelTreeNode;
+  stats: ModelStats;
+  selectedIds: Set<string>;
+  expandedIds: Set<string>;
+  filterModels: FilterModel[];
+  activeFilterId: string | null;
+  filterActions: FilterModelActions;
+  addingToRegion: { filterId: string; regionId: string } | null;
+  onSetAddingToRegion: (
+    target: { filterId: string; regionId: string } | null,
+  ) => void;
+  onSelectStableElement: (stableId: string) => void;
+  filterPanelHost: HTMLDivElement | null;
+  onRename: (stableId: string, name: string) => void;
+  onSelect: (
+    id: string,
+    additive: boolean,
+    assignToRegion?: boolean,
+  ) => void;
+  onToggle: (object: Object3D) => void;
+  onSetAllVisible: (visible: boolean) => void;
+  onToggleExpanded: (id: string) => void;
+  onSetAllExpanded: (expanded: boolean) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [isCreatingFilter, setIsCreatingFilter] = useState(false);
+  const [newFilterName, setNewFilterName] = useState("");
+  const [isCreatingRegion, setIsCreatingRegion] = useState(false);
+  const [newRegionName, setNewRegionName] = useState("");
+  const [newRegionType, setNewRegionType] =
+    useState<FilterRegionType>("sensor");
+  const [newRegionTags, setNewRegionTags] = useState("");
+  const query = useDeferredValue(search.trim().toLowerCase());
+  const activeFilter =
+    filterModels.find((filter) => filter.id === activeFilterId) ?? null;
+  const activeAddingRegionId =
+    activeFilterId && addingToRegion?.filterId === activeFilterId
+      ? addingToRegion.regionId
+      : null;
+  const allVisible = stats.visibleElements === stats.elements;
+  const expandableIds = useMemo(() => getExpandableIds(tree), [tree]);
+  const allExpanded =
+    expandableIds.length > 0 &&
+    expandableIds.every((id) => expandedIds.has(id));
+
+  function createFilter(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = newFilterName.trim();
+    if (!name) return;
+    if (filterActions.createFilterModel(name)) {
+      onSetAddingToRegion(null);
+      setNewFilterName("");
+      setIsCreatingFilter(false);
+    }
+  }
+
+  function createRegion(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = newRegionName.trim();
+    if (!activeFilter || !name) return;
+    const tags = newRegionTags
+      .split(",")
+      .map((tag) => tag.trim())
+      .filter(Boolean);
+    if (
+      filterActions.createRegion(
+        activeFilter.id,
+        name,
+        newRegionType,
+        tags,
+      )
+    ) {
+      setNewRegionName("");
+      setNewRegionTags("");
+      setNewRegionType("sensor");
+      setIsCreatingRegion(false);
+    }
   }
 
   return (
@@ -1208,7 +1239,16 @@ function ModelElements({
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto py-1">
-        <div role="tree">{renderNode(tree)}</div>
+        <SceneTreeRows
+          expandedIds={expandedIds}
+          onRename={onRename}
+          onSelect={onSelect}
+          onToggle={onToggle}
+          onToggleExpanded={onToggleExpanded}
+          query={query}
+          selectedIds={selectedIds}
+          tree={tree}
+        />
       </div>
       <div className="shrink-0 border-t border-slate-100 px-3 py-2 text-[10px] text-slate-400">
         {selectedIds.size > 0 ? (
