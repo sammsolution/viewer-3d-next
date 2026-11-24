@@ -26,11 +26,20 @@ function getStringList(value: unknown, field: string): string[] {
 
 function parseImportedFilterModel(
   value: unknown,
-  resolveElementId: (name: string) => string | null,
+  resolveStableElementId: (
+    stableId: string,
+  ) => { stableId: string; name: string } | null,
+  resolveElementsByName: (
+    name: string,
+  ) => { stableId: string; name: string }[],
 ): Omit<FilterModel, "id"> {
   const parsed = getObject(value);
   if (!parsed) throw new Error("The JSON root must be an object.");
 
+  if (parsed.schema_version !== undefined && parsed.schema_version !== 2) {
+    throw new Error('"schema_version" must be 2.');
+  }
+  const usesStructuredElements = parsed.schema_version === 2;
   if (typeof parsed.model_name !== "string" || !parsed.model_name.trim()) {
     throw new Error('"model_name" must be a non-empty string.');
   }
@@ -59,41 +68,78 @@ function parseImportedFilterModel(
       );
     }
 
-    const elements = getStringList(
-      region.elements,
-      `sensor_lists[${regionIndex}].elements`,
-    );
+    let elements: { name: string; stableId: string | null }[];
+    if (usesStructuredElements) {
+      if (!Array.isArray(region.elements)) {
+        throw new Error(
+          `Region "${region.region_name}" must have an "elements" array.`,
+        );
+      }
+      elements = region.elements.map((value, elementIndex) => {
+        const element = getObject(value);
+        if (
+          !element ||
+          typeof element.name !== "string" ||
+          !element.name.trim() ||
+          typeof element.element_id !== "string" ||
+          !element.element_id.trim()
+        ) {
+          throw new Error(
+            `Element ${elementIndex + 1} in region "${region.region_name}" must have a non-empty "name" and "element_id".`,
+          );
+        }
+        return { name: element.name, stableId: element.element_id };
+      });
+    } else {
+      const elementNames = getStringList(
+        region.elements,
+        `sensor_lists[${regionIndex}].elements`,
+      );
+      const importedIds =
+        region.element_ids === undefined
+          ? null
+          : getStringList(
+              region.element_ids,
+              `sensor_lists[${regionIndex}].element_ids`,
+            );
+      if (importedIds && importedIds.length !== elementNames.length) {
+        throw new Error(
+          `Region "${region.region_name}" must have one element_id per element.`,
+        );
+      }
+      elements = elementNames.map((name, index) => ({
+        name,
+        stableId: importedIds?.[index] ?? null,
+      }));
+    }
     const tags =
       region.tags === undefined
         ? []
         : getStringList(region.tags, `sensor_lists[${regionIndex}].tags`);
-    const importedIds =
-      region.element_ids === undefined
-        ? null
-        : getStringList(
-            region.element_ids,
-            `sensor_lists[${regionIndex}].element_ids`,
-          );
-    if (importedIds && importedIds.length !== elements.length) {
-      throw new Error(
-        `Region "${region.region_name}" must have one element_id per element.`,
-      );
-    }
 
     const uniqueElements = new Map<string, string>();
-    elements.forEach((name, elementIndex) => {
-      const stableId =
-        (importedIds?.[elementIndex] &&
-        resolveElementId(importedIds[elementIndex])
-          ? importedIds[elementIndex]
-          : null) ?? resolveElementId(name);
-      if (!stableId) {
+    for (const { name, stableId: importedStableId } of elements) {
+      let resolvedElement = importedStableId
+        ? resolveStableElementId(importedStableId)
+        : null;
+      if (!resolvedElement) {
+        const matches = resolveElementsByName(name);
+        if (matches.length > 1) {
+          throw new Error(
+            `Element "${name}" in region "${region.region_name}" matches multiple scene elements. Export the filter from the correct model or make the element names unique before importing this legacy JSON.`,
+          );
+        }
+        resolvedElement = matches[0] ?? null;
+      }
+      if (!resolvedElement) {
         throw new Error(
           `Element "${name}" in region "${region.region_name}" was not found in the current model.`,
         );
       }
-      if (!uniqueElements.has(stableId)) uniqueElements.set(stableId, name);
-    });
+      if (!uniqueElements.has(resolvedElement.stableId)) {
+        uniqueElements.set(resolvedElement.stableId, resolvedElement.name);
+      }
+    }
 
     const entries = [...uniqueElements.entries()];
     const importedRegion: FilterRegion = {
@@ -121,6 +167,7 @@ export function FilterModelsList({
   onSetAddingToRegion,
   onSelectStableElement,
   resolveElementId,
+  resolveElementsByName,
 }: {
   filterModels: FilterModel[];
   activeFilterId: string | null;
@@ -130,7 +177,12 @@ export function FilterModelsList({
     target: { filterId: string; regionId: string } | null,
   ) => void;
   onSelectStableElement: (stableId: string) => void;
-  resolveElementId: (name: string) => string | null;
+  resolveElementId: (
+    stableId: string,
+  ) => { stableId: string; name: string } | null;
+  resolveElementsByName: (
+    name: string,
+  ) => { stableId: string; name: string }[];
 }) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isCreatingFilter, setIsCreatingFilter] = useState(false);
@@ -197,6 +249,7 @@ export function FilterModelsList({
       const importedFilter = parseImportedFilterModel(
         parsed,
         resolveElementId,
+        resolveElementsByName,
       );
       if (!filterActions.importFilterModel(importedFilter)) {
         throw new Error("The filter model could not be imported.");
@@ -218,13 +271,15 @@ export function FilterModelsList({
 
     const json = JSON.stringify(
       {
-        id: activeFilter.id,
+        schema_version: 2,
         model_name: activeFilter.model_name,
         sensor_lists: activeFilter.sensor_lists.map((region) => ({
           region_name: region.region_name,
           type: region.type,
-          elements: region.elements,
-          element_ids: region.element_ids,
+          elements: region.element_ids.map((element_id, index) => ({
+            element_id,
+            name: region.elements[index] ?? "",
+          })),
           tags: region.tags,
         })),
       },
