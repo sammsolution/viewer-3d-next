@@ -1,18 +1,45 @@
 import { create } from "zustand";
 import {
+  type FilterModel,
+  type FilterRegion,
+  type FilterRegionType,
   loadActiveModel,
   saveActiveModel,
   type StoredModel,
 } from "../lib/model-storage";
 
+type ActiveModel = StoredModel & { url: string };
+
 interface ModelStore {
-  model: (StoredModel & { url: string }) | null;
+  model: ActiveModel | null;
   isRestoring: boolean;
   isSaving: boolean;
   error: string | null;
   restoreModel: () => Promise<void>;
   saveModel: (file: File) => Promise<void>;
   renameElement: (stableId: string, name: string) => void;
+  createFilterModel: (name: string) => string | null;
+  renameFilterModel: (id: string, name: string) => void;
+  deleteFilterModel: (id: string) => void;
+  setActiveFilterModel: (id: string | null) => void;
+  createRegion: (
+    filterId: string,
+    name: string,
+    type: FilterRegionType,
+    tags: string[],
+  ) => string | null;
+  deleteRegion: (filterId: string, regionId: string) => void;
+  addRegionElement: (
+    filterId: string,
+    regionId: string,
+    stableId: string,
+    name: string,
+  ) => void;
+  removeRegionElement: (
+    filterId: string,
+    regionId: string,
+    stableId: string,
+  ) => void;
 }
 
 function getStorageError(error: unknown, fallback: string) {
@@ -27,80 +54,245 @@ function getStorageError(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
-export const useModelStore = create<ModelStore>((set, get) => ({
-  model: null,
-  isRestoring: false,
-  isSaving: false,
-  error: null,
-  restoreModel: async () => {
-    if (get().isRestoring) return;
+function toStoredModel(model: ActiveModel): StoredModel {
+  return {
+    name: model.name,
+    blob: model.blob,
+    lastModified: model.lastModified,
+    renamedElements: model.renamedElements,
+    filterModels: model.filterModels,
+    activeFilterId: model.activeFilterId,
+  };
+}
 
-    set({ isRestoring: true, error: null });
-    try {
-      const model = await loadActiveModel();
-      if (model) {
-        const previousModel = get().model;
-        set({ model: { ...model, url: URL.createObjectURL(model.blob) } });
-        if (previousModel) URL.revokeObjectURL(previousModel.url);
+export const useModelStore = create<ModelStore>((set, get) => {
+  function persistModelUpdate(model: ActiveModel, errorMessage: string) {
+    set({ model, error: null });
+    void saveActiveModel(toStoredModel(model)).catch((error: unknown) => {
+      set({ error: getStorageError(error, errorMessage) });
+    });
+  }
+
+  function updateFilter(
+    model: ActiveModel,
+    filterId: string,
+    update: (filter: FilterModel) => FilterModel,
+  ) {
+    return {
+      ...model,
+      filterModels: model.filterModels.map((filter) =>
+        filter.id === filterId ? update(filter) : filter,
+      ),
+    };
+  }
+
+  return {
+    model: null,
+    isRestoring: false,
+    isSaving: false,
+    error: null,
+    restoreModel: async () => {
+      if (get().isRestoring) return;
+
+      set({ isRestoring: true, error: null });
+      try {
+        const model = await loadActiveModel();
+        if (model) {
+          const previousModel = get().model;
+          set({ model: { ...model, url: URL.createObjectURL(model.blob) } });
+          if (previousModel) URL.revokeObjectURL(previousModel.url);
+        }
+      } catch (error) {
+        set({
+          error: getStorageError(error, "Could not restore the saved model."),
+        });
+      } finally {
+        set({ isRestoring: false });
       }
-    } catch (error) {
-      set({
-        error: getStorageError(error, "Could not restore the saved model."),
-      });
-    } finally {
-      set({ isRestoring: false });
-    }
-  },
-  saveModel: async (file) => {
-    set({ isSaving: true, error: null });
-    try {
-      await saveActiveModel({
-        name: file.name,
-        blob: file,
-        lastModified: file.lastModified,
-        renamedElements: {},
-      });
-      const previousModel = get().model;
-      set({
-        model: {
+    },
+    saveModel: async (file) => {
+      set({ isSaving: true, error: null });
+      try {
+        const model: StoredModel = {
           name: file.name,
           blob: file,
           lastModified: file.lastModified,
           renamedElements: {},
-          url: URL.createObjectURL(file),
+          filterModels: [],
+          activeFilterId: null,
+        };
+        await saveActiveModel(model);
+        const previousModel = get().model;
+        set({
+          model: { ...model, url: URL.createObjectURL(file) },
+        });
+        if (previousModel) URL.revokeObjectURL(previousModel.url);
+      } catch (error) {
+        set({
+          error: getStorageError(error, "Could not save the model locally."),
+        });
+      } finally {
+        set({ isSaving: false });
+      }
+    },
+    renameElement: (stableId, name) => {
+      const currentModel = get().model;
+      if (!currentModel) return;
+
+      const updatedModel: ActiveModel = {
+        ...currentModel,
+        renamedElements: {
+          ...currentModel.renamedElements,
+          [stableId]: name,
         },
-      });
-      if (previousModel) URL.revokeObjectURL(previousModel.url);
-    } catch (error) {
-      set({
-        error: getStorageError(error, "Could not save the model locally."),
-      });
-    } finally {
-      set({ isSaving: false });
-    }
-  },
-  renameElement: (stableId, name) => {
-    const currentModel = get().model;
-    if (!currentModel) return;
+        filterModels: currentModel.filterModels.map((filter) => ({
+          ...filter,
+          sensor_lists: filter.sensor_lists.map((region) => {
+            const elementIndex = region.element_ids.indexOf(stableId);
+            if (elementIndex < 0) return region;
 
-    const updatedModel = {
-      ...currentModel,
-      renamedElements: {
-        ...currentModel.renamedElements,
-        [stableId]: name,
-      },
-    };
-    set({ model: updatedModel, error: null });
+            const elements = [...region.elements];
+            elements[elementIndex] = name;
+            return { ...region, elements };
+          }),
+        })),
+      };
+      persistModelUpdate(updatedModel, "Could not save the element name.");
+    },
+    createFilterModel: (name) => {
+      const model = get().model;
+      if (!model) return null;
 
-    void saveActiveModel({
-      name: updatedModel.name,
-      blob: updatedModel.blob,
-      lastModified: updatedModel.lastModified,
-      renamedElements: updatedModel.renamedElements,
-    }).catch((error: unknown) => {
-      set({
-        error: getStorageError(error, "Could not save the element name."),
-      });
-    });
-  },
-}));
+      const id = crypto.randomUUID();
+      const filter: FilterModel = {
+        id,
+        model_name: name,
+        sensor_lists: [],
+      };
+      persistModelUpdate(
+        {
+          ...model,
+          filterModels: [...model.filterModels, filter],
+          activeFilterId: id,
+        },
+        "Could not save the filter model.",
+      );
+      return id;
+    },
+    renameFilterModel: (id, name) => {
+      const model = get().model;
+      if (!model) return;
+      persistModelUpdate(
+        updateFilter(model, id, (filter) => ({ ...filter, model_name: name })),
+        "Could not rename the filter model.",
+      );
+    },
+    deleteFilterModel: (id) => {
+      const model = get().model;
+      if (!model) return;
+      persistModelUpdate(
+        {
+          ...model,
+          filterModels: model.filterModels.filter((filter) => filter.id !== id),
+          activeFilterId: model.activeFilterId === id ? null : model.activeFilterId,
+        },
+        "Could not delete the filter model.",
+      );
+    },
+    setActiveFilterModel: (id) => {
+      const model = get().model;
+      if (
+        !model ||
+        (id !== null && !model.filterModels.some((filter) => filter.id === id))
+      ) {
+        return;
+      }
+      persistModelUpdate(
+        { ...model, activeFilterId: id },
+        "Could not save the active filter model.",
+      );
+    },
+    createRegion: (filterId, name, type, tags) => {
+      const model = get().model;
+      if (!model || !model.filterModels.some((filter) => filter.id === filterId)) {
+        return null;
+      }
+
+      const id = crypto.randomUUID();
+      const region: FilterRegion = {
+        id,
+        region_name: name,
+        type,
+        elements: [],
+        element_ids: [],
+        tags,
+      };
+      persistModelUpdate(
+        updateFilter(model, filterId, (filter) => ({
+          ...filter,
+          sensor_lists: [...filter.sensor_lists, region],
+        })),
+        "Could not save the region.",
+      );
+      return id;
+    },
+    deleteRegion: (filterId, regionId) => {
+      const model = get().model;
+      if (!model) return;
+      persistModelUpdate(
+        updateFilter(model, filterId, (filter) => ({
+          ...filter,
+          sensor_lists: filter.sensor_lists.filter(
+            (region) => region.id !== regionId,
+          ),
+        })),
+        "Could not delete the region.",
+      );
+    },
+    addRegionElement: (filterId, regionId, stableId, name) => {
+      const model = get().model;
+      const region = model?.filterModels
+        .find((filter) => filter.id === filterId)
+        ?.sensor_lists.find((item) => item.id === regionId);
+      if (!model || !region || region.element_ids.includes(stableId)) return;
+
+      persistModelUpdate(
+        updateFilter(model, filterId, (filter) => ({
+          ...filter,
+          sensor_lists: filter.sensor_lists.map((item) =>
+            item.id === regionId
+              ? {
+                  ...item,
+                  elements: [...item.elements, name],
+                  element_ids: [...item.element_ids, stableId],
+                }
+              : item,
+          ),
+        })),
+        "Could not add the element to the region.",
+      );
+    },
+    removeRegionElement: (filterId, regionId, stableId) => {
+      const model = get().model;
+      if (!model) return;
+      persistModelUpdate(
+        updateFilter(model, filterId, (filter) => ({
+          ...filter,
+          sensor_lists: filter.sensor_lists.map((region) => {
+            if (region.id !== regionId) return region;
+            const elementIndex = region.element_ids.indexOf(stableId);
+            if (elementIndex < 0) return region;
+            return {
+              ...region,
+              elements: region.elements.filter((_, index) => index !== elementIndex),
+              element_ids: region.element_ids.filter(
+                (_, index) => index !== elementIndex,
+              ),
+            };
+          }),
+        })),
+        "Could not remove the element from the region.",
+      );
+    },
+  };
+});

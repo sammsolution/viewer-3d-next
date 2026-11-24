@@ -3,11 +3,30 @@ const DATABASE_VERSION = 1;
 const MODEL_STORE_NAME = "models";
 const ACTIVE_MODEL_KEY = "active";
 
+export type FilterRegionType = "sensor" | "target";
+
+export interface FilterRegion {
+  id: string;
+  region_name: string;
+  type: FilterRegionType;
+  elements: string[];
+  element_ids: string[];
+  tags: string[];
+}
+
+export interface FilterModel {
+  id: string;
+  model_name: string;
+  sensor_lists: FilterRegion[];
+}
+
 export interface StoredModel {
   name: string;
   blob: Blob;
   lastModified: number;
   renamedElements: Record<string, string>;
+  filterModels: FilterModel[];
+  activeFilterId: string | null;
 }
 
 interface StoredModelRecord extends StoredModel {
@@ -97,7 +116,9 @@ export async function loadActiveModel(): Promise<StoredModel | null> {
                 name: record.name,
                 blob: record.blob,
                 lastModified: record.lastModified,
-              renamedElements: record.renamedElements ?? {},
+                renamedElements: record.renamedElements ?? {},
+                filterModels: record.filterModels ?? [],
+                activeFilterId: record.activeFilterId ?? null,
               }
             : null,
         );

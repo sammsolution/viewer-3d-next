@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useModelStore } from "./stores/model-store";
 
 const GlbViewer = dynamic(() => import("./components/GlbViewer"), {
@@ -26,10 +26,43 @@ export default function Home() {
   const restoreModel = useModelStore((state) => state.restoreModel);
   const saveModel = useModelStore((state) => state.saveModel);
   const renameElement = useModelStore((state) => state.renameElement);
+  const createFilterModel = useModelStore((state) => state.createFilterModel);
+  const deleteFilterModel = useModelStore((state) => state.deleteFilterModel);
+  const setActiveFilterModel = useModelStore(
+    (state) => state.setActiveFilterModel,
+  );
+  const createRegion = useModelStore((state) => state.createRegion);
+  const deleteRegion = useModelStore((state) => state.deleteRegion);
+  const addRegionElement = useModelStore((state) => state.addRegionElement);
+  const removeRegionElement = useModelStore(
+    (state) => state.removeRegionElement,
+  );
   const error = validationError ?? storageError;
   const modelUrl = model?.url ?? null;
   const modelName = model?.name ?? null;
   const renamedElements = model?.renamedElements ?? EMPTY_RENAMED_ELEMENTS;
+  const filterModels = model?.filterModels ?? [];
+  const activeFilterId = model?.activeFilterId ?? null;
+  const filterActions = useMemo(
+    () => ({
+      createFilterModel,
+      deleteFilterModel,
+      setActiveFilterModel,
+      createRegion,
+      deleteRegion,
+      addRegionElement,
+      removeRegionElement,
+    }),
+    [
+      addRegionElement,
+      createFilterModel,
+      createRegion,
+      deleteFilterModel,
+      deleteRegion,
+      removeRegionElement,
+      setActiveFilterModel,
+    ],
+  );
 
   useEffect(() => {
     void restoreModel();
@@ -207,6 +240,9 @@ export default function Home() {
             onRename={renameElement}
             renamedElements={renamedElements}
             url={modelUrl}
+            filterModels={filterModels}
+            activeFilterId={activeFilterId}
+            filterActions={filterActions}
           />
         ) : (
           <>
