@@ -1,6 +1,7 @@
 import type { BoundsApi } from "@react-three/drei";
 import type { Object3D } from "three";
 import type {
+  ElementSeparation,
   FilterModel,
   FilterRegionType,
 } from "../lib/model-storage";
@@ -53,6 +54,8 @@ export interface GlbViewerProps {
   url: string;
   modelName: string;
   renamedElements: Record<string, string>;
+  elementSeparations: ElementSeparation[];
+  onSeparateElement: (separation: ElementSeparation) => void;
   onRename: (stableId: string, name: string) => void;
   filterModels: FilterModel[];
   activeFilterId: string | null;

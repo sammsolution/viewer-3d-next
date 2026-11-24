@@ -4,6 +4,13 @@ const MODEL_STORE_NAME = "models";
 const ACTIVE_MODEL_KEY = "active";
 
 export type FilterRegionType = "sensor" | "target";
+export type SplitAxis = "x" | "y" | "z";
+
+export interface ElementSeparation {
+  stableId: string;
+  axis: SplitAxis;
+  position: number;
+}
 
 export interface FilterRegion {
   id: string;
@@ -25,6 +32,7 @@ export interface StoredModel {
   blob: Blob;
   lastModified: number;
   renamedElements: Record<string, string>;
+  elementSeparations: ElementSeparation[];
   filterModels: FilterModel[];
   activeFilterId: string | null;
 }
@@ -117,6 +125,7 @@ export async function loadActiveModel(): Promise<StoredModel | null> {
                 blob: record.blob,
                 lastModified: record.lastModified,
                 renamedElements: record.renamedElements ?? {},
+                elementSeparations: record.elementSeparations ?? [],
                 filterModels: record.filterModels ?? [],
                 activeFilterId: record.activeFilterId ?? null,
               }

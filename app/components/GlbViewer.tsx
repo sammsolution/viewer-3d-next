@@ -1,18 +1,23 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createSceneTree,
   getModelSelectionId,
   getModelStats,
 } from "./scene_list/scene-tree";
-import { splitMergedColumnMeshes } from "./main_view/model-geometry";
+import {
+  getDefaultSplitAxis,
+  splitMergedColumnMeshes,
+  splitObjectAtPlane,
+} from "./main_view/model-geometry";
 import {
   Color,
   Mesh,
   type Material,
   type Object3D,
 } from "three";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { FilterModelsList } from "./filter_models_list/FilterModelsList";
 import { MainView } from "./main_view/MainView";
@@ -21,6 +26,7 @@ import type {
   GlbViewerProps,
   ModelTreeNode,
 } from "./viewer-types";
+import type { ElementSeparation, SplitAxis } from "../lib/model-storage";
 
 function getAncestorIds(
   node: ModelTreeNode,
@@ -37,10 +43,24 @@ function getAncestorIds(
   return null;
 }
 
+function findTreeNodeByStableId(
+  node: ModelTreeNode,
+  stableId: string,
+): ModelTreeNode | null {
+  if (node.stableId === stableId) return node;
+  for (const child of node.children) {
+    const result = findTreeNodeByStableId(child, stableId);
+    if (result) return result;
+  }
+  return null;
+}
+
 export default function GlbViewer({
   url,
   modelName,
   renamedElements,
+  elementSeparations,
+  onSeparateElement,
   onRename,
   filterModels,
   activeFilterId,
@@ -64,6 +84,8 @@ export default function GlbViewer({
     treeId: string;
     ids: Set<string>;
   } | null>(null);
+  const latestModelStructure = useRef({ renamedElements, elementSeparations });
+  const restoreHighlightsRef = useRef<(() => void) | null>(null);
 
   const gltf = loadedModel?.url === url ? loadedModel.gltf : null;
   const error = loadFailure?.url === url ? loadFailure.message : null;
@@ -108,6 +130,24 @@ export default function GlbViewer({
     [expandedModel, tree],
   );
   const stats = tree ? getModelStats(tree.object) : null;
+  const selectedColumn = useMemo(() => {
+    if (selectedIds.size !== 1 || !tree) return null;
+    const node = treeNodeIndexes.byId.get([...selectedIds][0]);
+    if (!node || node.object.userData.isColumnGroup !== true) return null;
+    try {
+      return {
+        stableId: node.stableId,
+        name: node.label,
+        defaultAxis: getDefaultSplitAxis(node.object),
+      };
+    } catch {
+      return null;
+    }
+  }, [selectedIds, tree, treeNodeIndexes]);
+
+  useEffect(() => {
+    latestModelStructure.current = { renamedElements, elementSeparations };
+  }, [elementSeparations, renamedElements]);
 
   useEffect(() => {
     let cancelled = false;
@@ -116,8 +156,39 @@ export default function GlbViewer({
       url,
       (loaded) => {
         if (cancelled) return;
-        splitMergedColumnMeshes(loaded.scene);
-        setLoadedModel({ url, gltf: loaded });
+        try {
+          splitMergedColumnMeshes(loaded.scene);
+          for (const separation of latestModelStructure.current.elementSeparations) {
+            const root = createSceneTree(
+              loaded.scene,
+              latestModelStructure.current.renamedElements,
+            );
+            const target = findTreeNodeByStableId(
+              root,
+              separation.stableId,
+            );
+            if (!target) {
+              throw new Error(
+                `Could not restore a saved separation for "${separation.stableId}".`,
+              );
+            }
+            splitObjectAtPlane(
+              target.object,
+              separation.axis,
+              separation.position,
+              target.label,
+            );
+          }
+          setLoadedModel({ url, gltf: loaded });
+        } catch (loadError: unknown) {
+          setLoadFailure({
+            url,
+            message:
+              loadError instanceof Error
+                ? loadError.message
+                : "A saved column separation could not be restored.",
+          });
+        }
       },
       undefined,
       (loadError: unknown) => {
@@ -188,14 +259,22 @@ export default function GlbViewer({
         : createHighlightMaterial(originalMaterial);
     }
 
-    return () => {
+    let restored = false;
+    const restoreHighlights = () => {
+      if (restored) return;
+      restored = true;
       for (const [object, material] of originalMaterials) {
         object.material = material;
       }
       for (const material of highlightedMaterials) {
         material.dispose();
       }
+      if (restoreHighlightsRef.current === restoreHighlights) {
+        restoreHighlightsRef.current = null;
+      }
     };
+    restoreHighlightsRef.current = restoreHighlights;
+    return restoreHighlights;
   }, [activeFilterElementIds, gltf, selectedIds, treeNodeIndexes]);
 
   function selectElement(
@@ -296,6 +375,75 @@ export default function GlbViewer({
     }
   }
 
+  function separateSelectedColumn(
+    stableId: string,
+    axis: SplitAxis,
+    position: number,
+  ): string | null {
+    const node = treeNodeIndexes.byStableId.get(stableId);
+    if (!node) return "The selected column is no longer available.";
+
+    try {
+      restoreHighlightsRef.current?.();
+      const parts = splitObjectAtPlane(node.object, axis, position, node.label);
+      const separation: ElementSeparation = { stableId, axis, position };
+      onSeparateElement(separation);
+      if (tree) {
+        const ancestors = getAncestorIds(tree, node.id) ?? [];
+        setExpandedModel((current) => {
+          const next = new Set(
+            current?.treeId === tree.id
+              ? current.ids
+              : getExpandableIds(tree),
+          );
+          for (const ancestor of ancestors) next.add(ancestor);
+          next.add(node.id);
+          return { treeId: tree.id, ids: next };
+        });
+      }
+      setLoadedModel((current) =>
+        current?.url === url
+          ? { ...current, gltf: { ...current.gltf } }
+          : current,
+      );
+      setSelectedIds(new Set(parts.map((part) => part.uuid)));
+      return null;
+    } catch (error) {
+      setSelectedIds((current) => new Set(current));
+      return error instanceof Error
+        ? error.message
+        : "The selected column could not be separated.";
+    }
+  }
+
+  async function exportModel() {
+    if (!gltf) throw new Error("No GLB model is loaded.");
+
+    restoreHighlightsRef.current?.();
+    try {
+      const data = await new GLTFExporter().parseAsync(gltf.scene, {
+        animations: gltf.animations,
+        binary: true,
+        onlyVisible: false,
+      });
+      if (!(data instanceof ArrayBuffer)) {
+        throw new Error("The GLB exporter returned an unexpected result.");
+      }
+
+      const objectUrl = URL.createObjectURL(
+        new Blob([data], { type: "model/gltf-binary" }),
+      );
+      const link = document.createElement("a");
+      const fileName = modelName.replace(/\.glb$/i, "").trim() || "model";
+      link.href = objectUrl;
+      link.download = `${fileName}-export.glb`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } finally {
+      setSelectedIds((current) => new Set(current));
+    }
+  }
+
   return (
     <div className="absolute inset-0 flex">
       {gltf && tree && stats ? (
@@ -350,9 +498,12 @@ export default function GlbViewer({
         gltf={gltf}
         loading={loading}
         modelName={modelName}
+        onExportModel={exportModel}
+        onSeparateColumn={separateSelectedColumn}
         onPick={(object, additive) =>
           selectElement(getModelSelectionId(object), additive, true, object)
         }
+        selectedColumn={selectedColumn}
         stats={stats}
       />
     </div>

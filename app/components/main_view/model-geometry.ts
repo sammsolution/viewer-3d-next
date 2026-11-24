@@ -1,11 +1,15 @@
 import {
+  Box3,
   BufferAttribute,
   BufferGeometry,
   Group,
+  Matrix3,
+  Matrix4,
   Mesh,
   Vector3,
   type Object3D,
 } from "three";
+import type { SplitAxis } from "../../lib/model-storage";
 
 const MIN_SPLIT_COMPONENTS = 32;
 const MAX_SPLIT_COMPONENTS = 1000;
@@ -288,3 +292,343 @@ export function splitMergedColumnMeshes(scene: Object3D) {
   }
 }
 
+interface SplitVertex {
+  position: Vector3;
+  attributes: Map<string, number[]>;
+}
+
+interface SplitGeometryBuffer {
+  attributes: Map<string, number[]>;
+  itemSizes: Map<string, number>;
+}
+
+function getMeshes(object: Object3D): Mesh[] {
+  const meshes: Mesh[] = [];
+  object.traverse((child) => {
+    if (
+      child instanceof Mesh &&
+      child.geometry.getAttribute("position")?.count
+    ) {
+      meshes.push(child);
+    }
+  });
+  return meshes;
+}
+
+function getRelativeMatrix(root: Object3D, mesh: Mesh): Matrix4 {
+  return new Matrix4()
+    .copy(root.matrixWorld)
+    .invert()
+    .multiply(mesh.matrixWorld);
+}
+
+function getSplitBounds(object: Object3D, meshes: Mesh[]) {
+  object.updateMatrixWorld(true);
+  const bounds = new Box3().makeEmpty();
+  const point = new Vector3();
+
+  for (const mesh of meshes) {
+    const position = mesh.geometry.getAttribute("position");
+    const relativeMatrix = getRelativeMatrix(object, mesh);
+    for (let vertex = 0; vertex < position.count; vertex += 1) {
+      bounds.expandByPoint(
+        point.fromBufferAttribute(position, vertex).applyMatrix4(relativeMatrix),
+      );
+    }
+  }
+
+  if (bounds.isEmpty()) {
+    throw new Error("The selected element has no splittable geometry.");
+  }
+  return bounds;
+}
+
+export function getDefaultSplitAxis(object: Object3D): SplitAxis {
+  const bounds = getSplitBounds(object, getMeshes(object));
+  const size = bounds.getSize(new Vector3());
+  if (size.x >= size.y && size.x >= size.z) return "x";
+  return size.y >= size.z ? "y" : "z";
+}
+
+function cloneVertex(vertex: SplitVertex): SplitVertex {
+  return {
+    position: vertex.position.clone(),
+    attributes: new Map(
+      [...vertex.attributes].map(([name, values]) => [name, [...values]]),
+    ),
+  };
+}
+
+function interpolateVertex(
+  first: SplitVertex,
+  second: SplitVertex,
+  amount: number,
+): SplitVertex {
+  const attributes = new Map<string, number[]>();
+  for (const [name, firstValues] of first.attributes) {
+    const secondValues = second.attributes.get(name);
+    if (!secondValues) continue;
+    attributes.set(
+      name,
+      firstValues.map(
+        (value, index) => value + (secondValues[index] - value) * amount,
+      ),
+    );
+  }
+
+  const result: SplitVertex = {
+    position: first.position.clone().lerp(second.position, amount),
+    attributes,
+  };
+  for (const name of ["normal", "tangent"]) {
+    const values = result.attributes.get(name);
+    if (values && values.length >= 3) {
+      const direction = new Vector3(values[0], values[1], values[2]).normalize();
+      values[0] = direction.x;
+      values[1] = direction.y;
+      values[2] = direction.z;
+    }
+  }
+  return result;
+}
+
+function clipTriangle(
+  triangle: SplitVertex[],
+  axisIndex: number,
+  plane: number,
+  keepLess: boolean,
+  epsilon: number,
+): SplitVertex[] {
+  const isInside = (vertex: SplitVertex) =>
+    keepLess
+      ? vertex.position.getComponent(axisIndex) <= plane + epsilon
+      : vertex.position.getComponent(axisIndex) >= plane - epsilon;
+  const output: SplitVertex[] = [];
+  let previous = triangle[triangle.length - 1];
+  let previousInside = isInside(previous);
+
+  for (const current of triangle) {
+    const currentInside = isInside(current);
+    if (currentInside !== previousInside) {
+      const previousPosition = previous.position.getComponent(axisIndex);
+      const currentPosition = current.position.getComponent(axisIndex);
+      const amount =
+        (plane - previousPosition) / (currentPosition - previousPosition);
+      output.push(interpolateVertex(previous, current, amount));
+    }
+    if (currentInside) output.push(cloneVertex(current));
+    previous = current;
+    previousInside = currentInside;
+  }
+
+  return output;
+}
+
+function appendPolygon(
+  buffer: SplitGeometryBuffer,
+  polygon: SplitVertex[],
+) {
+  if (polygon.length < 3) return;
+
+  for (let triangle = 1; triangle < polygon.length - 1; triangle += 1) {
+    for (const vertex of [polygon[0], polygon[triangle], polygon[triangle + 1]]) {
+      const position = buffer.attributes.get("position");
+      if (!position) throw new Error("The split geometry has no position data.");
+      position.push(vertex.position.x, vertex.position.y, vertex.position.z);
+      for (const [name, values] of vertex.attributes) {
+        buffer.attributes.get(name)?.push(...values);
+      }
+    }
+  }
+}
+
+function createSplitGeometry(
+  buffer: SplitGeometryBuffer,
+  sourceAttributes: Record<string, BufferAttribute>,
+): BufferGeometry | null {
+  const positions = buffer.attributes.get("position");
+  if (!positions?.length) return null;
+
+  const geometry = new BufferGeometry();
+  for (const [name, values] of buffer.attributes) {
+    const itemSize = buffer.itemSizes.get(name);
+    if (!itemSize) continue;
+    const attribute = new BufferAttribute(new Float32Array(values), itemSize);
+    attribute.name = sourceAttributes[name]?.name ?? name;
+    geometry.setAttribute(name, attribute);
+  }
+  if (!geometry.getAttribute("normal")) geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+function splitMeshAtPlane(
+  root: Object3D,
+  mesh: Mesh,
+  axisIndex: number,
+  plane: number,
+  epsilon: number,
+): [BufferGeometry | null, BufferGeometry | null] {
+  const source = mesh.geometry;
+  const position = source.getAttribute("position");
+  const index = source.index;
+  const vertexCount = index?.count ?? position.count;
+  if (
+    vertexCount < 3 ||
+    vertexCount % 3 !== 0 ||
+    source.groups.length > 0 ||
+    Array.isArray(mesh.material) ||
+    Object.keys(source.morphAttributes).length > 0 ||
+    mesh.type === "SkinnedMesh" ||
+    (source.drawRange.start !== 0 ||
+      (source.drawRange.count !== Infinity &&
+        source.drawRange.count !== vertexCount))
+  ) {
+    throw new Error(
+      `The selected element contains geometry that cannot be split safely (${mesh.name || "unnamed mesh"}).`,
+    );
+  }
+  for (const attribute of Object.values(source.attributes)) {
+    if (attribute.count !== position.count) {
+      throw new Error("The selected element has incompatible vertex attributes.");
+    }
+  }
+
+  const relativeMatrix = getRelativeMatrix(root, mesh);
+  const normalMatrix = new Matrix3().getNormalMatrix(relativeMatrix);
+  const sourceAttributes = source.attributes as Record<string, BufferAttribute>;
+  const createBuffer = (): SplitGeometryBuffer => ({
+      attributes: new Map(
+        Object.entries(sourceAttributes).map(([name]) => [name, []]),
+      ),
+      itemSizes: new Map(
+        Object.entries(sourceAttributes).map(([name, attribute]) => [
+          name,
+          attribute.itemSize,
+        ]),
+      ),
+    });
+  const buffers: [SplitGeometryBuffer, SplitGeometryBuffer] = [
+    createBuffer(),
+    createBuffer(),
+  ];
+
+  function readVertex(vertexIndex: number): SplitVertex {
+    const values = new Map<string, number[]>();
+    for (const [name, attribute] of Object.entries(sourceAttributes)) {
+      if (name === "position") continue;
+      const components = Array.from(
+        { length: attribute.itemSize },
+        (_, component) => attribute.getComponent(vertexIndex, component),
+      );
+      if (name === "normal" && components.length >= 3) {
+        const normal = new Vector3(
+          components[0],
+          components[1],
+          components[2],
+        ).applyMatrix3(normalMatrix).normalize();
+        components[0] = normal.x;
+        components[1] = normal.y;
+        components[2] = normal.z;
+      } else if (name === "tangent" && components.length >= 3) {
+        const tangent = new Vector3(
+          components[0],
+          components[1],
+          components[2],
+        ).transformDirection(relativeMatrix);
+        components[0] = tangent.x;
+        components[1] = tangent.y;
+        components[2] = tangent.z;
+      }
+      values.set(name, components);
+    }
+    return {
+      position: new Vector3()
+        .fromBufferAttribute(position, vertexIndex)
+        .applyMatrix4(relativeMatrix),
+      attributes: values,
+    };
+  }
+
+  for (let offset = 0; offset < vertexCount; offset += 3) {
+    const triangle = [0, 1, 2].map((vertex) =>
+      readVertex(index ? index.getX(offset + vertex) : offset + vertex),
+    );
+    const allOnPlane = triangle.every(
+      (vertex) =>
+        Math.abs(vertex.position.getComponent(axisIndex) - plane) <= epsilon,
+    );
+    if (allOnPlane) {
+      appendPolygon(buffers[0], triangle);
+      continue;
+    }
+    appendPolygon(
+      buffers[0],
+      clipTriangle(triangle, axisIndex, plane, true, epsilon),
+    );
+    appendPolygon(
+      buffers[1],
+      clipTriangle(triangle, axisIndex, plane, false, epsilon),
+    );
+  }
+
+  return [
+    createSplitGeometry(buffers[0], sourceAttributes),
+    createSplitGeometry(buffers[1], sourceAttributes),
+  ];
+}
+
+export function splitObjectAtPlane(
+  object: Object3D,
+  axis: SplitAxis,
+  position: number,
+  baseName: string,
+): Group[] {
+  if (object.userData.isColumnGroup !== true) {
+    throw new Error("Select a column element before separating it.");
+  }
+  if (!Number.isFinite(position) || position <= 0 || position >= 1) {
+    throw new Error("The cut position must be between 0 and 100 percent.");
+  }
+
+  const meshes = getMeshes(object);
+  const bounds = getSplitBounds(object, meshes);
+  const axisIndex = axis === "x" ? 0 : axis === "y" ? 1 : 2;
+  const minimum = bounds.min.getComponent(axisIndex);
+  const size = bounds.max.getComponent(axisIndex) - minimum;
+  const plane = minimum + size * position;
+  const epsilon = Math.max(size * 1e-7, 1e-9);
+  const splitMeshes = meshes.map((mesh) =>
+    splitMeshAtPlane(object, mesh, axisIndex, plane, epsilon),
+  );
+  const hasFirstSide = splitMeshes.some(([first]) => first !== null);
+  const hasSecondSide = splitMeshes.some(([, second]) => second !== null);
+  if (!hasFirstSide || !hasSecondSide) {
+    throw new Error(
+      "The cut plane must pass through the selected column and leave geometry on both sides.",
+    );
+  }
+
+  const parts = [new Group(), new Group()];
+  parts.forEach((part, index) => {
+    part.name = `${baseName}-${index + 1}`;
+    part.userData.isColumnGroup = true;
+  });
+
+  for (let meshIndex = 0; meshIndex < meshes.length; meshIndex += 1) {
+    for (let side = 0; side < 2; side += 1) {
+      const geometry = splitMeshes[meshIndex][side];
+      if (!geometry) continue;
+      const mesh = createComponentMesh(meshes[meshIndex], geometry);
+      mesh.visible = meshes[meshIndex].visible;
+      parts[side].add(mesh);
+    }
+  }
+
+  object.clear();
+  if (object instanceof Mesh) object.geometry = new BufferGeometry();
+  object.userData.isColumnGroup = false;
+  object.add(...parts);
+  return parts;
+}

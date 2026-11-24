@@ -26,6 +26,9 @@ export default function Home() {
   const restoreModel = useModelStore((state) => state.restoreModel);
   const saveModel = useModelStore((state) => state.saveModel);
   const renameElement = useModelStore((state) => state.renameElement);
+  const addElementSeparation = useModelStore(
+    (state) => state.addElementSeparation,
+  );
   const createFilterModel = useModelStore((state) => state.createFilterModel);
   const importFilterModel = useModelStore((state) => state.importFilterModel);
   const deleteFilterModel = useModelStore((state) => state.deleteFilterModel);
@@ -42,6 +45,7 @@ export default function Home() {
   const modelUrl = model?.url ?? null;
   const modelName = model?.name ?? null;
   const renamedElements = model?.renamedElements ?? EMPTY_RENAMED_ELEMENTS;
+  const elementSeparations = model?.elementSeparations ?? [];
   const filterModels = model?.filterModels ?? [];
   const activeFilterId = model?.activeFilterId ?? null;
   const filterActions = useMemo(
@@ -241,6 +245,8 @@ export default function Home() {
             key={modelUrl}
             modelName={modelName ?? "Model"}
             onRename={renameElement}
+            elementSeparations={elementSeparations}
+            onSeparateElement={addElementSeparation}
             renamedElements={renamedElements}
             url={modelUrl}
             filterModels={filterModels}

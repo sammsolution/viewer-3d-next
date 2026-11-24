@@ -19,6 +19,7 @@ import {
 } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
+import type { SplitAxis } from "../../lib/model-storage";
 import type { ModelStats } from "../viewer-types";
 import { ModelOverview } from "../bottom_overview/ModelOverview";
 
@@ -45,6 +46,9 @@ export function MainView({
   error,
   modelName,
   stats,
+  onExportModel,
+  selectedColumn,
+  onSeparateColumn,
   onPick,
 }: {
   gltf: GLTF | null;
@@ -52,9 +56,29 @@ export function MainView({
   error: string | null;
   modelName: string;
   stats: ModelStats | null;
+  onExportModel: () => Promise<void>;
+  selectedColumn: {
+    stableId: string;
+    name: string;
+    defaultAxis: SplitAxis;
+  } | null;
+  onSeparateColumn: (
+    stableId: string,
+    axis: SplitAxis,
+    position: number,
+  ) => string | null;
   onPick: (object: Object3D, additive: boolean) => void;
 }) {
   const [viewMode, setViewMode] = useState<"3d" | "2d">("3d");
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [separationDialog, setSeparationDialog] = useState<{
+    stableId: string;
+    name: string;
+    axis: SplitAxis;
+    position: number;
+    error: string | null;
+  } | null>(null);
   const boundsRef = useRef<BoundsApi | null>(null);
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
 
@@ -65,6 +89,22 @@ export function MainView({
   function resetView() {
     controlsRef.current?.reset();
     fitView();
+  }
+
+  async function exportModel() {
+    setExporting(true);
+    setExportError(null);
+    try {
+      await onExportModel();
+    } catch (exportError: unknown) {
+      setExportError(
+        exportError instanceof Error
+          ? exportError.message
+          : "The GLB model could not be exported.",
+      );
+    } finally {
+      setExporting(false);
+    }
   }
 
   function zoomBy(factor: number) {
@@ -87,6 +127,22 @@ export function MainView({
       .multiplyScalar(factor);
     controls.object.position.copy(controls.target).add(offset);
     controls.update();
+  }
+
+  function confirmSeparation() {
+    if (!separationDialog) return;
+    const error = onSeparateColumn(
+      separationDialog.stableId,
+      separationDialog.axis,
+      separationDialog.position,
+    );
+    if (error) {
+      setSeparationDialog((current) =>
+        current ? { ...current, error } : current,
+      );
+      return;
+    }
+    setSeparationDialog(null);
   }
 
   return (
@@ -197,6 +253,37 @@ export function MainView({
               </div>
               <div className="flex gap-1.5">
                 <button
+                  className="h-8 rounded-md border border-teal-200 bg-white/95 px-2.5 text-[10px] font-medium text-teal-700 shadow-sm transition hover:bg-teal-50 disabled:cursor-wait disabled:opacity-50 sm:px-3 sm:text-xs"
+                  disabled={exporting}
+                  onClick={exportModel}
+                  title="Download the current model as a GLB file"
+                  type="button"
+                >
+                  {exporting ? "Exporting..." : "Export GLB"}
+                </button>
+                <button
+                  className="h-8 rounded-md border border-teal-200 bg-white/95 px-2.5 text-[10px] font-medium text-teal-700 shadow-sm transition hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 sm:text-xs"
+                  disabled={!selectedColumn}
+                  onClick={() =>
+                    selectedColumn &&
+                    setSeparationDialog({
+                      stableId: selectedColumn.stableId,
+                      name: selectedColumn.name,
+                      axis: selectedColumn.defaultAxis,
+                      position: 0.5,
+                      error: null,
+                    })
+                  }
+                  title={
+                    selectedColumn
+                      ? `Separate ${selectedColumn.name} into two elements`
+                      : "Select one column to separate"
+                  }
+                  type="button"
+                >
+                  Separate
+                </button>
+                <button
                   className="h-8 rounded-md border border-slate-200 bg-white/95 px-2.5 text-[10px] font-medium text-slate-600 shadow-sm transition hover:bg-white hover:text-slate-900 sm:px-3 sm:text-xs"
                   onClick={resetView}
                   type="button"
@@ -212,6 +299,14 @@ export function MainView({
                 </button>
               </div>
             </div>
+            {exportError && (
+              <p
+                className="absolute left-4 top-16 z-10 max-w-md rounded-md border border-rose-200 bg-rose-50/95 px-3 py-2 text-xs text-rose-800 shadow-sm"
+                role="alert"
+              >
+                Could not export GLB: {exportError}
+              </p>
+            )}
             <div className="absolute right-4 top-16 z-10 flex flex-col items-center text-[9px] text-slate-400">
               <div className="grid size-10 place-items-center rounded-md border border-slate-200 bg-white/85 text-xs font-semibold text-teal-700 shadow-sm">
                 {viewMode === "3d" ? "Y ↑" : "TOP"}
@@ -245,6 +340,94 @@ export function MainView({
               </button>
             </div>
           </>
+        )}
+        {separationDialog && (
+          <div className="absolute inset-0 z-20 grid place-items-center bg-slate-900/20 p-4">
+            <section
+              aria-labelledby="separate-column-title"
+              aria-modal="true"
+              className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-4 shadow-xl"
+              role="dialog"
+            >
+              <h2
+                className="text-sm font-semibold text-slate-800"
+                id="separate-column-title"
+              >
+                Separate {separationDialog.name}
+              </h2>
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                Choose a cut axis and position. The result will be two selectable
+                elements.
+              </p>
+              <label className="mt-3 block text-xs font-medium text-slate-600">
+                Axis
+                <select
+                  className="mt-1 h-8 w-full rounded border border-slate-200 bg-white px-2 text-xs"
+                  onChange={(event) => {
+                    const axis = event.currentTarget.value;
+                    if (axis !== "x" && axis !== "y" && axis !== "z") return;
+                    setSeparationDialog((current) =>
+                      current
+                        ? {
+                            ...current,
+                            axis,
+                            error: null,
+                          }
+                        : current,
+                    );
+                  }}
+                  value={separationDialog.axis}
+                >
+                  <option value="x">X</option>
+                  <option value="y">Y</option>
+                  <option value="z">Z</option>
+                </select>
+              </label>
+              <label className="mt-3 block text-xs font-medium text-slate-600">
+                Cut position: {Math.round(separationDialog.position * 100)}%
+                <input
+                  className="mt-2 block w-full accent-teal-700"
+                  max={90}
+                  min={10}
+                  onChange={(event) => {
+                    const position = Number(event.currentTarget.value) / 100;
+                    setSeparationDialog((current) =>
+                      current
+                        ? {
+                            ...current,
+                            position,
+                            error: null,
+                          }
+                        : current,
+                    );
+                  }}
+                  type="range"
+                  value={Math.round(separationDialog.position * 100)}
+                />
+              </label>
+              {separationDialog.error && (
+                <p className="mt-2 text-xs text-rose-700" role="alert">
+                  {separationDialog.error}
+                </p>
+              )}
+              <div className="mt-4 flex justify-end gap-2">
+                <button
+                  className="h-8 rounded border border-slate-200 px-3 text-xs text-slate-600 hover:bg-slate-50"
+                  onClick={() => setSeparationDialog(null)}
+                  type="button"
+                >
+                  Cancel
+                </button>
+                <button
+                  className="h-8 rounded bg-teal-700 px-3 text-xs font-semibold text-white hover:bg-teal-800"
+                  onClick={confirmSeparation}
+                  type="button"
+                >
+                  Separate
+                </button>
+              </div>
+            </section>
+          </div>
         )}
         {loading && (
           <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center">

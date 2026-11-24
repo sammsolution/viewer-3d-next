@@ -3,6 +3,7 @@ import {
   type FilterModel,
   type FilterRegion,
   type FilterRegionType,
+  type ElementSeparation,
   loadActiveModel,
   saveActiveModel,
   type StoredModel,
@@ -18,6 +19,7 @@ interface ModelStore {
   restoreModel: () => Promise<void>;
   saveModel: (file: File) => Promise<void>;
   renameElement: (stableId: string, name: string) => void;
+  addElementSeparation: (separation: ElementSeparation) => void;
   createFilterModel: (name: string) => string | null;
   importFilterModel: (filter: Omit<FilterModel, "id">) => string | null;
   renameFilterModel: (id: string, name: string) => void;
@@ -61,6 +63,7 @@ function toStoredModel(model: ActiveModel): StoredModel {
     blob: model.blob,
     lastModified: model.lastModified,
     renamedElements: model.renamedElements,
+    elementSeparations: model.elementSeparations,
     filterModels: model.filterModels,
     activeFilterId: model.activeFilterId,
   };
@@ -119,6 +122,7 @@ export const useModelStore = create<ModelStore>((set, get) => {
           blob: file,
           lastModified: file.lastModified,
           renamedElements: {},
+          elementSeparations: [],
           filterModels: [],
           activeFilterId: null,
         };
@@ -159,6 +163,25 @@ export const useModelStore = create<ModelStore>((set, get) => {
         })),
       };
       persistModelUpdate(updatedModel, "Could not save the element name.");
+    },
+    addElementSeparation: (separation) => {
+      const model = get().model;
+      if (
+        !model ||
+        model.elementSeparations.some(
+          (existing) => existing.stableId === separation.stableId,
+        )
+      ) {
+        return;
+      }
+
+      persistModelUpdate(
+        {
+          ...model,
+          elementSeparations: [...model.elementSeparations, separation],
+        },
+        "Could not save the element separation.",
+      );
     },
     createFilterModel: (name) => {
       const model = get().model;
