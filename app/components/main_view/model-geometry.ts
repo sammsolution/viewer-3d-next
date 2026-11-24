@@ -192,13 +192,10 @@ export function splitMergedColumnMeshes(scene: Object3D) {
       continue;
     }
 
-    const components = findDisconnectedTriangleComponents(
-      mesh.geometry,
-      mesh.name === "mesh_1373" ? 2 : MIN_SPLIT_COMPONENTS,
-    );
+    const components = findDisconnectedTriangleComponents(mesh.geometry, 2);
     if (!components) continue;
 
-    if (mesh.name === "mesh_1373" && components.length === 2) {
+    if (components.length < MIN_SPLIT_COMPONENTS) {
       const sourceGeometry = mesh.geometry;
       mesh.geometry = new BufferGeometry();
       components.forEach((componentIndices, index) => {
@@ -213,9 +210,7 @@ export function splitMergedColumnMeshes(scene: Object3D) {
       continue;
     }
 
-    if (components.length >= MIN_SPLIT_COMPONENTS) {
-      candidates.push({ mesh, components });
-    }
+    candidates.push({ mesh, components });
   }
 
   if (!candidates.length) return;
