@@ -505,7 +505,15 @@ export function FilterModelsList({
                     aria-label={`Delete filter model ${activeFilter.model_name}`}
                     className="rounded px-1.5 py-1 text-[10px] font-medium text-rose-600 hover:bg-rose-50"
                     onClick={() => {
+                      if (
+                        !window.confirm(
+                          `Delete filter model "${activeFilter.model_name}" and all of its regions?`,
+                        )
+                      ) {
+                        return;
+                      }
                       onSetAddingToRegion(null);
+                      setEditingRegionId(null);
                       filterActions.deleteFilterModel(activeFilter.id);
                     }}
                     type="button"
@@ -640,6 +648,13 @@ export function FilterModelsList({
                             aria-label={`Delete region ${region.region_name}`}
                             className="shrink-0 rounded px-1 py-1 text-[9px] text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                             onClick={() => {
+                              if (
+                                !window.confirm(
+                                  `Delete region "${region.region_name}"?`,
+                                )
+                              ) {
+                                return;
+                              }
                               if (isAdding) onSetAddingToRegion(null);
                               if (editingRegionId === region.id) {
                                 setEditingRegionId(null);
