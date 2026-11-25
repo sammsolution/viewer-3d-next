@@ -34,3 +34,11 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Missing sensors
+
+The sensor `region_name` values in `app/assets/Grouping 1.json` were compared with `pressure.txt` and `piezometer.txt`. Parenthesized `(U)` and `(L)` suffixes were treated as equivalent to `U` and `L`.
+
+- **Pressure (22):** `D011b`, `D032a`, `D050a`, `D051b`, `D052a`, `D056a`, `D063a`, `D086d`, `U015b`, `U021a`, `U026b`, `U035a`, `U037a`, `U045a`, `U046a`, `U061a`, `U066a`, `U071a`, `U075a`, `U076a`, `U084a`, `U095a`
+- **Piezometer (2):** `LPW-15/LPZ`, `LPW-15/UPZ`
+- **Total missing: 24**
