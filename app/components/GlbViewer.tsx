@@ -14,6 +14,7 @@ import {
 import {
   Color,
   Mesh,
+  Scene,
   type Material,
   type Object3D,
 } from "three";
@@ -514,7 +515,13 @@ export default function GlbViewer({
 
     restoreHighlightsRef.current?.();
     try {
-      const data = await new GLTFExporter().parseAsync(gltf.scene, {
+      // Avoid serializing GLTFLoader's scene Group as an extra node.
+      const exportScene = new Scene();
+      exportScene.name = gltf.scene.name;
+      exportScene.userData = { ...gltf.scene.userData };
+      exportScene.children = [...gltf.scene.children];
+
+      const data = await new GLTFExporter().parseAsync(exportScene, {
         animations: gltf.animations,
         binary: true,
         onlyVisible: false,
