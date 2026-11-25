@@ -21,6 +21,10 @@ interface ModelStore {
   renameElement: (stableId: string, name: string) => void;
   addElementSeparation: (separation: ElementSeparation) => void;
   restoreElementSeparation: (stableId: string) => void;
+  removeAuxSceneLayers: (
+    stableIdMap: Record<string, string>,
+    removedCount: number,
+  ) => void;
   createFilterModel: (name: string) => string | null;
   importFilterModel: (filter: Omit<FilterModel, "id">) => string | null;
   renameFilterModel: (id: string, name: string) => void;
@@ -72,6 +76,7 @@ function toStoredModel(model: ActiveModel): StoredModel {
     lastModified: model.lastModified,
     renamedElements: model.renamedElements,
     elementSeparations: model.elementSeparations,
+    removedSceneLayers: model.removedSceneLayers,
     filterModels: model.filterModels,
     activeFilterId: model.activeFilterId,
   };
@@ -131,6 +136,7 @@ export const useModelStore = create<ModelStore>((set, get) => {
           lastModified: file.lastModified,
           renamedElements: {},
           elementSeparations: [],
+          removedSceneLayers: 0,
           filterModels: [],
           activeFilterId: null,
         };
@@ -229,6 +235,50 @@ export const useModelStore = create<ModelStore>((set, get) => {
           ),
         },
         "Could not restore the separated element.",
+      );
+    },
+    removeAuxSceneLayers: (stableIdMap, removedCount) => {
+      const model = get().model;
+      if (!model || removedCount <= 0) return;
+
+      const renamedElements = Object.fromEntries(
+        Object.entries(model.renamedElements).flatMap(([stableId, name]) => {
+          const remappedId = stableIdMap[stableId];
+          return remappedId ? [[remappedId, name]] : [];
+        }),
+      );
+      const elementSeparations = model.elementSeparations.flatMap(
+        (separation) => {
+          const stableId = stableIdMap[separation.stableId];
+          return stableId ? [{ ...separation, stableId }] : [];
+        },
+      );
+      const filterModels = model.filterModels.map((filter) => ({
+        ...filter,
+        sensor_lists: filter.sensor_lists.map((region) => {
+          const elements = region.element_ids.flatMap((stableId, index) => {
+            const remappedId = stableIdMap[stableId];
+            return remappedId
+              ? [{ stableId: remappedId, name: region.elements[index] ?? stableId }]
+              : [];
+          });
+          return {
+            ...region,
+            element_ids: elements.map((element) => element.stableId),
+            elements: elements.map((element) => element.name),
+          };
+        }),
+      }));
+
+      persistModelUpdate(
+        {
+          ...model,
+          renamedElements,
+          elementSeparations,
+          removedSceneLayers: model.removedSceneLayers + removedCount,
+          filterModels,
+        },
+        "Could not save the cleaned scene hierarchy.",
       );
     },
     createFilterModel: (name) => {

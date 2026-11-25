@@ -33,6 +33,7 @@ export interface StoredModel {
   lastModified: number;
   renamedElements: Record<string, string>;
   elementSeparations: ElementSeparation[];
+  removedSceneLayers: number;
   filterModels: FilterModel[];
   activeFilterId: string | null;
 }
@@ -126,6 +127,7 @@ export async function loadActiveModel(): Promise<StoredModel | null> {
                 lastModified: record.lastModified,
                 renamedElements: record.renamedElements ?? {},
                 elementSeparations: record.elementSeparations ?? [],
+                removedSceneLayers: record.removedSceneLayers ?? 0,
                 filterModels: record.filterModels ?? [],
                 activeFilterId: record.activeFilterId ?? null,
               }

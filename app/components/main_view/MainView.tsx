@@ -47,6 +47,8 @@ export function MainView({
   modelName,
   stats,
   onExportModel,
+  onRemoveExtraLayers,
+  removableSceneLayers,
   onRestoreSeparation,
   restorableSeparation,
   selectedColumn,
@@ -59,6 +61,8 @@ export function MainView({
   modelName: string;
   stats: ModelStats | null;
   onExportModel: () => Promise<void>;
+  onRemoveExtraLayers: () => void;
+  removableSceneLayers: number;
   onRestoreSeparation: (stableId: string) => void;
   restorableSeparation: { stableId: string; name: string } | null;
   selectedColumn: {
@@ -112,6 +116,19 @@ export function MainView({
       );
     } finally {
       setExporting(false);
+    }
+  }
+
+  function confirmRemoveExtraLayers() {
+    if (removableSceneLayers === 0) return;
+    const layerLabel =
+      removableSceneLayers === 1 ? "layer" : "layers";
+    if (
+      window.confirm(
+        `Remove ${removableSceneLayers} redundant AuxScene ${layerLabel}? Saved names, filter assignments, and split settings will be preserved.`,
+      )
+    ) {
+      onRemoveExtraLayers();
     }
   }
 
@@ -269,6 +286,19 @@ export function MainView({
                   type="button"
                 >
                   {exporting ? "Exporting..." : "Export GLB"}
+                </button>
+                <button
+                  className="h-8 rounded-md border border-amber-200 bg-white/95 px-2.5 text-[10px] font-medium text-amber-700 shadow-sm transition hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 sm:text-xs"
+                  disabled={exporting || removableSceneLayers === 0}
+                  onClick={confirmRemoveExtraLayers}
+                  title={
+                    removableSceneLayers > 0
+                      ? `Remove ${removableSceneLayers} redundant AuxScene layer${removableSceneLayers === 1 ? "" : "s"}`
+                      : "No removable AuxScene layers were found"
+                  }
+                  type="button"
+                >
+                  Remove layers ({removableSceneLayers})
                 </button>
                 <button
                   className="h-8 rounded-md border border-slate-200 bg-white/95 px-2.5 text-[10px] font-medium text-slate-600 shadow-sm transition hover:bg-white hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 sm:text-xs"

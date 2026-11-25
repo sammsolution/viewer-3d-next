@@ -16,6 +16,60 @@ const MAX_SPLIT_COMPONENTS = 1000;
 const COLUMN_MATCH_DISTANCE = 0.1;
 const MAX_COLUMN_WIDTH = 2;
 const MIN_COLUMN_HEIGHT = 3;
+const IDENTITY_MATRIX = new Matrix4().elements;
+
+function isAuxSceneWrapper(object: Object3D) {
+  const keys = Object.keys(object.userData);
+  const hasOnlySceneName =
+    keys.length === 1 && object.userData.name === "AuxScene";
+  const isContainer = object.type === "Group" || object.type === "Object3D";
+
+  if (
+    !isContainer ||
+    !/^AuxScene(?:_\d+)*$/.test(object.name) ||
+    !object.visible ||
+    object.children.length !== 1 ||
+    (keys.length > 0 && !hasOnlySceneName)
+  ) {
+    return false;
+  }
+
+  if (object.matrixAutoUpdate) object.updateMatrix();
+  return object.matrix.elements.every(
+    (value, index) => Math.abs(value - IDENTITY_MATRIX[index]) < 1e-10,
+  );
+}
+
+export function getAuxSceneWrapperLayerCount(scene: Object3D) {
+  let current = scene;
+  let count = 0;
+  while (
+    current.children.length === 1 &&
+    isAuxSceneWrapper(current.children[0])
+  ) {
+    current = current.children[0];
+    count += 1;
+  }
+  return count;
+}
+
+export function removeAuxSceneWrapperLayers(
+  scene: Object3D,
+  maxLayers = Number.POSITIVE_INFINITY,
+) {
+  const parent = scene;
+  let removed = 0;
+  while (removed < maxLayers && parent.children.length === 1) {
+    const wrapper = parent.children[0];
+    if (!isAuxSceneWrapper(wrapper)) break;
+    const child = wrapper.children[0];
+    wrapper.remove(child);
+    parent.remove(wrapper);
+    parent.add(child);
+    removed += 1;
+  }
+  return removed;
+}
 
 function findDisconnectedTriangleComponents(
   geometry: BufferGeometry,

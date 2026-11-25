@@ -32,6 +32,9 @@ export default function Home() {
   const restoreElementSeparation = useModelStore(
     (state) => state.restoreElementSeparation,
   );
+  const removeAuxSceneLayers = useModelStore(
+    (state) => state.removeAuxSceneLayers,
+  );
   const createFilterModel = useModelStore((state) => state.createFilterModel);
   const importFilterModel = useModelStore((state) => state.importFilterModel);
   const deleteFilterModel = useModelStore((state) => state.deleteFilterModel);
@@ -50,6 +53,7 @@ export default function Home() {
   const modelName = model?.name ?? null;
   const renamedElements = model?.renamedElements ?? EMPTY_RENAMED_ELEMENTS;
   const elementSeparations = model?.elementSeparations ?? [];
+  const removedSceneLayers = model?.removedSceneLayers ?? 0;
   const filterModels = model?.filterModels ?? [];
   const activeFilterId = model?.activeFilterId ?? null;
   const filterActions = useMemo(
@@ -254,6 +258,8 @@ export default function Home() {
             elementSeparations={elementSeparations}
             onSeparateElement={addElementSeparation}
             onRestoreElementSeparation={restoreElementSeparation}
+            onRemoveAuxSceneLayers={removeAuxSceneLayers}
+            removedSceneLayers={removedSceneLayers}
             renamedElements={renamedElements}
             url={modelUrl}
             filterModels={filterModels}

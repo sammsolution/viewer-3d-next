@@ -8,6 +8,8 @@ import {
 } from "./scene_list/scene-tree";
 import {
   getDefaultSplitAxis,
+  getAuxSceneWrapperLayerCount,
+  removeAuxSceneWrapperLayers,
   splitMergedColumnMeshes,
   splitObjectAtPlane,
 } from "./main_view/model-geometry";
@@ -61,8 +63,10 @@ export default function GlbViewer({
   modelName,
   renamedElements,
   elementSeparations,
+  removedSceneLayers,
   onSeparateElement,
   onRestoreElementSeparation,
+  onRemoveAuxSceneLayers,
   onRename,
   filterModels,
   activeFilterId,
@@ -93,13 +97,20 @@ export default function GlbViewer({
     treeId: string;
     ids: Set<string>;
   } | null>(null);
-  const latestModelStructure = useRef({ renamedElements, elementSeparations });
+  const latestModelStructure = useRef({
+    renamedElements,
+    elementSeparations,
+    removedSceneLayers,
+  });
   const restoreHighlightsRef = useRef<(() => void) | null>(null);
   const filterRegionScrollRequestId = useRef(0);
 
   const gltf = loadedModel?.url === url ? loadedModel.gltf : null;
   const error = loadFailure?.url === url ? loadFailure.message : null;
   const loading = !gltf && !error;
+  const removableSceneLayers = gltf
+    ? getAuxSceneWrapperLayerCount(gltf.scene)
+    : 0;
   const tree = useMemo(
     () => (gltf ? createSceneTree(gltf.scene, renamedElements) : null),
     [gltf, renamedElements],
@@ -174,8 +185,12 @@ export default function GlbViewer({
   }, [elementSeparations, selectedIds, tree, treeNodeIndexes]);
 
   useEffect(() => {
-    latestModelStructure.current = { renamedElements, elementSeparations };
-  }, [elementSeparations, renamedElements]);
+    latestModelStructure.current = {
+      renamedElements,
+      elementSeparations,
+      removedSceneLayers,
+    };
+  }, [elementSeparations, removedSceneLayers, renamedElements]);
 
   useEffect(() => {
     let cancelled = false;
@@ -186,6 +201,15 @@ export default function GlbViewer({
         if (cancelled) return;
         try {
           splitMergedColumnMeshes(loaded.scene);
+          const removedLayers = removeAuxSceneWrapperLayers(
+            loaded.scene,
+            latestModelStructure.current.removedSceneLayers,
+          );
+          if (removedLayers !== latestModelStructure.current.removedSceneLayers) {
+            throw new Error(
+              "The saved extra scene layers could not be restored.",
+            );
+          }
           for (const separation of latestModelStructure.current.elementSeparations) {
             const root = createSceneTree(
               loaded.scene,
@@ -510,6 +534,46 @@ export default function GlbViewer({
     setSceneRevision((revision) => revision + 1);
   }
 
+  function removeExtraSceneLayers() {
+    if (!gltf || removableSceneLayers === 0 || !tree) return;
+
+    const previousStableIds = new Map(
+      [...treeNodeIndexes.byId.values()].map((node) => [
+        node.id,
+        node.stableId,
+      ]),
+    );
+    restoreHighlightsRef.current?.();
+    const removedCount = removeAuxSceneWrapperLayers(
+      gltf.scene,
+      removableSceneLayers,
+    );
+    if (removedCount === 0) return;
+
+    const nextTree = createSceneTree(gltf.scene, {});
+    const stableIdMap: Record<string, string> = {};
+    const remainingNodeIds = new Set<string>();
+    function collectStableIds(node: ModelTreeNode) {
+      remainingNodeIds.add(node.id);
+      const previousStableId = previousStableIds.get(node.id);
+      if (previousStableId) stableIdMap[previousStableId] = node.stableId;
+      node.children.forEach(collectStableIds);
+    }
+    collectStableIds(nextTree);
+
+    onRemoveAuxSceneLayers(stableIdMap, removedCount);
+    setSelectedIds((current) =>
+      new Set([...current].filter((id) => remainingNodeIds.has(id))),
+    );
+    setExpandedModel(null);
+    setFilterRegionScrollRequest(null);
+    setLoadedModel((current) =>
+      current?.url === url
+        ? { ...current, gltf: { ...current.gltf } }
+        : current,
+    );
+  }
+
   async function exportModel() {
     if (!gltf) throw new Error("No GLB model is loaded.");
 
@@ -602,6 +666,7 @@ export default function GlbViewer({
         loading={loading}
         modelName={modelName}
         onExportModel={exportModel}
+        onRemoveExtraLayers={removeExtraSceneLayers}
         onRestoreSeparation={restoreSeparation}
         onSeparateColumn={separateSelectedColumn}
         onPick={(object, additive, scrollToRegion) =>
@@ -614,6 +679,7 @@ export default function GlbViewer({
           )
         }
         restorableSeparation={restorableSeparation}
+        removableSceneLayers={removableSceneLayers}
         selectedColumn={selectedColumn}
         stats={stats}
       />

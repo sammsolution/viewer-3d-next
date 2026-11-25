@@ -62,8 +62,13 @@ export interface GlbViewerProps {
   modelName: string;
   renamedElements: Record<string, string>;
   elementSeparations: ElementSeparation[];
+  removedSceneLayers: number;
   onSeparateElement: (separation: ElementSeparation) => void;
   onRestoreElementSeparation: (stableId: string) => void;
+  onRemoveAuxSceneLayers: (
+    stableIdMap: Record<string, string>,
+    removedCount: number,
+  ) => void;
   onRename: (stableId: string, name: string) => void;
   filterModels: FilterModel[];
   activeFilterId: string | null;
