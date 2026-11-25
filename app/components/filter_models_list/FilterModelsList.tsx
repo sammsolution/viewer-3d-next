@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   FilterModel,
   FilterRegion,
@@ -164,15 +164,20 @@ export function FilterModelsList({
   activeFilterId,
   filterActions,
   addingToRegion,
+  isCollapsed,
+  onCollapsedChange,
   onSetAddingToRegion,
   onSelectStableElement,
   resolveElementId,
   resolveElementsByName,
+  regionScrollRequest,
 }: {
   filterModels: FilterModel[];
   activeFilterId: string | null;
   filterActions: FilterModelActions;
   addingToRegion: { filterId: string; regionId: string } | null;
+  isCollapsed: boolean;
+  onCollapsedChange: (collapsed: boolean) => void;
   onSetAddingToRegion: (
     target: { filterId: string; regionId: string } | null,
   ) => void;
@@ -183,8 +188,12 @@ export function FilterModelsList({
   resolveElementsByName: (
     name: string,
   ) => { stableId: string; name: string }[];
+  regionScrollRequest: {
+    stableId: string;
+    regionId: string;
+    requestId: number;
+  } | null;
 }) {
-  const [isCollapsed, setIsCollapsed] = useState(false);
   const [isCreatingFilter, setIsCreatingFilter] = useState(false);
   const [newFilterName, setNewFilterName] = useState("");
   const [isCreatingRegion, setIsCreatingRegion] = useState(false);
@@ -200,12 +209,32 @@ export function FilterModelsList({
   const [importError, setImportError] = useState<string | null>(null);
   const [isImporting, setIsImporting] = useState(false);
   const importInputRef = useRef<HTMLInputElement>(null);
+  const regionElementsRef = useRef(new Map<string, HTMLElement>());
+  const handledRegionScrollRequest = useRef<number | null>(null);
   const activeFilter =
     filterModels.find((filter) => filter.id === activeFilterId) ?? null;
   const activeAddingRegionId =
     activeFilterId && addingToRegion?.filterId === activeFilterId
       ? addingToRegion.regionId
       : null;
+
+  useEffect(() => {
+    if (
+      !regionScrollRequest ||
+      handledRegionScrollRequest.current === regionScrollRequest.requestId
+    ) {
+      return;
+    }
+    const targetRegion = activeFilter?.sensor_lists.find(
+      (region) => region.id === regionScrollRequest.regionId,
+    );
+    if (!targetRegion) return;
+    const targetElement = regionElementsRef.current.get(targetRegion.id);
+    if (!targetElement) return;
+
+    targetElement.scrollIntoView({ behavior: "smooth", block: "center" });
+    handledRegionScrollRequest.current = regionScrollRequest.requestId;
+  }, [activeFilter, isCollapsed, regionScrollRequest]);
 
   function createFilter(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -358,7 +387,7 @@ export function FilterModelsList({
               : "Collapse filter models panel"
           }
           className="grid size-7 shrink-0 place-items-center rounded text-slate-500 hover:bg-slate-100 hover:text-teal-700"
-          onClick={() => setIsCollapsed((collapsed) => !collapsed)}
+          onClick={() => onCollapsedChange(!isCollapsed)}
           title={
             isCollapsed
               ? "Expand filter models panel"
@@ -590,8 +619,19 @@ export function FilterModelsList({
                     const isAdding = activeAddingRegionId === region.id;
                     return (
                       <article
-                        className="rounded-md border border-slate-200 bg-white p-2"
+                        className={`rounded-md border p-2 transition-colors ${
+                          regionScrollRequest?.regionId === region.id
+                            ? "border-teal-300 bg-teal-50"
+                            : "border-slate-200 bg-white"
+                        }`}
                         key={region.id}
+                        ref={(element) => {
+                          if (element) {
+                            regionElementsRef.current.set(region.id, element);
+                          } else {
+                            regionElementsRef.current.delete(region.id);
+                          }
+                        }}
                       >
                         <div className="flex items-start gap-1">
                           <div className="min-w-0 flex-1">

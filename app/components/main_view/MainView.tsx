@@ -71,7 +71,11 @@ export function MainView({
     axis: SplitAxis,
     position: number,
   ) => string | null;
-  onPick: (object: Object3D, additive: boolean) => void;
+  onPick: (
+    object: Object3D,
+    additive: boolean,
+    scrollToRegion: boolean,
+  ) => void;
 }) {
   const [viewMode, setViewMode] = useState<"3d" | "2d">("3d");
   const [exporting, setExporting] = useState(false);
@@ -184,6 +188,7 @@ export function MainView({
                         event.object,
                         event.nativeEvent.ctrlKey ||
                           event.nativeEvent.metaKey,
+                        event.nativeEvent.shiftKey,
                       );
                     }}
                   />
@@ -337,8 +342,8 @@ export function MainView({
             </div>
             <div className="absolute bottom-3 left-4 z-10 rounded bg-white/70 px-2 py-1 text-[9px] text-slate-400">
               {viewMode === "3d"
-                ? "Drag to orbit · right-drag to pan · scroll to zoom"
-                : "Drag to pan · scroll to zoom"}
+                ? "Drag to orbit · right-drag to pan · scroll to zoom · Shift-click to find region"
+                : "Drag to pan · scroll to zoom · Shift-click to find region"}
             </div>
             <div className="absolute bottom-3 right-4 z-10 flex h-8 items-center overflow-hidden rounded-md border border-slate-200 bg-white/95 text-slate-600 shadow-sm">
               <button

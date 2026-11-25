@@ -78,6 +78,12 @@ export default function GlbViewer({
   const [sceneRevision, setSceneRevision] = useState(0);
   const [, setVisibilityRevision] = useState(0);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [filterRegionScrollRequest, setFilterRegionScrollRequest] = useState<{
+    stableId: string;
+    regionId: string;
+    requestId: number;
+  } | null>(null);
+  const [isFilterModelsCollapsed, setIsFilterModelsCollapsed] = useState(false);
   const [addingToRegion, setAddingToRegion] = useState<{
     filterId: string;
     regionId: string;
@@ -88,6 +94,7 @@ export default function GlbViewer({
   } | null>(null);
   const latestModelStructure = useRef({ renamedElements, elementSeparations });
   const restoreHighlightsRef = useRef<(() => void) | null>(null);
+  const filterRegionScrollRequestId = useRef(0);
 
   const gltf = loadedModel?.url === url ? loadedModel.gltf : null;
   const error = loadFailure?.url === url ? loadFailure.message : null;
@@ -297,11 +304,65 @@ export default function GlbViewer({
     return restoreHighlights;
   }, [activeFilterElementIds, gltf, selectedIds, treeNodeIndexes]);
 
+  function resolveTreeNode(id: string, pickedObject?: Object3D) {
+    let node = treeNodeIndexes.byId.get(id);
+    let currentObject =
+      pickedObject ?? gltf?.scene.getObjectByProperty("uuid", id) ?? null;
+    while (!node && currentObject) {
+      node = treeNodeIndexes.byId.get(currentObject.uuid);
+      currentObject = currentObject.parent;
+    }
+    return node ?? null;
+  }
+
+  function scrollToElementRegion(stableId: string, preferredRegionId?: string) {
+    const activeFilter = filterModels.find(
+      (filter) => filter.id === activeFilterId,
+    );
+    const preferredRegion = activeFilter?.sensor_lists.find(
+      (region) => region.id === preferredRegionId,
+    );
+    const matchingActiveFilter = activeFilter?.sensor_lists.some((region) =>
+      region.element_ids.includes(stableId),
+    )
+      ? activeFilter
+      : null;
+    const targetFilter =
+      (preferredRegion && activeFilter) ||
+      matchingActiveFilter ||
+      filterModels.find((filter) =>
+        filter.sensor_lists.some((region) =>
+          region.element_ids.includes(stableId),
+        ),
+      );
+    const targetRegion =
+      preferredRegion ??
+      targetFilter?.sensor_lists.find((region) =>
+        region.element_ids.includes(stableId),
+      );
+    if (!targetFilter || !targetRegion) {
+      setFilterRegionScrollRequest(null);
+      return;
+    }
+
+    if (targetFilter.id !== activeFilterId) {
+      setAddingToRegion(null);
+      filterActions.setActiveFilterModel(targetFilter.id);
+    }
+    setIsFilterModelsCollapsed(false);
+    setFilterRegionScrollRequest({
+      stableId,
+      regionId: targetRegion.id,
+      requestId: ++filterRegionScrollRequestId.current,
+    });
+  }
+
   function selectElement(
     id: string,
     additive: boolean,
     assignToRegion = true,
     pickedObject?: Object3D,
+    scrollToRegion = false,
   ) {
     if (!id) {
       setSelectedIds(new Set());
@@ -331,26 +392,28 @@ export default function GlbViewer({
       return next;
     });
 
-    if (
+    const shouldAssignToRegion =
       assignToRegion &&
       addingToRegion &&
-      addingToRegion.filterId === activeFilterId
-    ) {
-      let node = treeNodeIndexes.byId.get(id);
-      let currentObject =
-        pickedObject ?? gltf?.scene.getObjectByProperty("uuid", id) ?? null;
-      while (!node && currentObject) {
-        node = treeNodeIndexes.byId.get(currentObject.uuid);
-        currentObject = currentObject.parent;
-      }
-      if (node) {
-        filterActions.addRegionElement(
-          addingToRegion.filterId,
-          addingToRegion.regionId,
-          node.stableId,
-          node.label,
-        );
-      }
+      addingToRegion.filterId === activeFilterId;
+    const node =
+      pickedObject || shouldAssignToRegion
+        ? resolveTreeNode(id, pickedObject)
+        : null;
+
+    if (shouldAssignToRegion && addingToRegion && node) {
+      filterActions.addRegionElement(
+        addingToRegion.filterId,
+        addingToRegion.regionId,
+        node.stableId,
+        node.label,
+      );
+    }
+    if (pickedObject && node && scrollToRegion) {
+      scrollToElementRegion(
+        node.stableId,
+        shouldAssignToRegion ? addingToRegion?.regionId : undefined,
+      );
     }
   }
 
@@ -495,6 +558,7 @@ export default function GlbViewer({
             addingToRegion={addingToRegion}
             filterActions={filterActions}
             filterModels={filterModels}
+            isCollapsed={isFilterModelsCollapsed}
             resolveElementId={(stableId) => {
               const node = treeNodeIndexes.byStableId.get(stableId);
               return node
@@ -510,7 +574,9 @@ export default function GlbViewer({
               const node = treeNodeIndexes.byStableId.get(stableId);
               if (node) selectElement(node.id, false, false);
             }}
+            onCollapsedChange={setIsFilterModelsCollapsed}
             onSetAddingToRegion={setAddingToRegion}
+            regionScrollRequest={filterRegionScrollRequest}
           />
         </>
       ) : (
@@ -531,8 +597,14 @@ export default function GlbViewer({
         onExportModel={exportModel}
         onRestoreSeparation={restoreSeparation}
         onSeparateColumn={separateSelectedColumn}
-        onPick={(object, additive) =>
-          selectElement(getModelSelectionId(object), additive, true, object)
+        onPick={(object, additive, scrollToRegion) =>
+          selectElement(
+            getModelSelectionId(object),
+            additive,
+            true,
+            object,
+            scrollToRegion,
+          )
         }
         restorableSeparation={restorableSeparation}
         selectedColumn={selectedColumn}
