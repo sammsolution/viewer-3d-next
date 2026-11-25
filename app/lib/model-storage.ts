@@ -19,6 +19,7 @@ export interface FilterRegion {
   elements: string[];
   element_ids: string[];
   tags: string[];
+  able: boolean;
 }
 
 export interface FilterModel {
@@ -128,7 +129,13 @@ export async function loadActiveModel(): Promise<StoredModel | null> {
                 renamedElements: record.renamedElements ?? {},
                 elementSeparations: record.elementSeparations ?? [],
                 removedSceneLayers: record.removedSceneLayers ?? 0,
-                filterModels: record.filterModels ?? [],
+                filterModels: (record.filterModels ?? []).map((filter) => ({
+                  ...filter,
+                  sensor_lists: filter.sensor_lists.map((region) => ({
+                    ...region,
+                    able: region.able ?? true,
+                  })),
+                })),
                 activeFilterId: record.activeFilterId ?? null,
               }
             : null,
