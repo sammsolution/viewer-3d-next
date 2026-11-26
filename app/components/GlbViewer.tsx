@@ -9,6 +9,7 @@ import {
   getModelStats,
 } from "./scene_list/scene-tree";
 import {
+  applyAutoTextClipping,
   getDefaultSplitAxis,
   getAuxSceneWrapperLayerCount,
   removeAuxSceneWrapperLayers,
@@ -90,6 +91,7 @@ export default function GlbViewer({
     url: string;
     message: string;
   } | null>(null);
+  const [hideTextWarning, setHideTextWarning] = useState<string | null>(null);
   const [sceneRevision, setSceneRevision] = useState(0);
   const [, setVisibilityRevision] = useState(0);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
@@ -241,6 +243,13 @@ export default function GlbViewer({
               target.label,
             );
           }
+          const textClipped =
+            !configs.hideText || applyAutoTextClipping(loaded.scene);
+          setHideTextWarning(
+            textClipped
+              ? null
+              : "Text hiding is enabled, but no clear lower text layer was detected.",
+          );
           setLoadedModel({ url, gltf: loaded });
         } catch (loadError: unknown) {
           setLoadFailure({
@@ -676,6 +685,8 @@ export default function GlbViewer({
       <MainView
         error={error}
         gltf={gltf}
+        hideText={configs.hideText}
+        hideTextWarning={hideTextWarning}
         loading={loading}
         modelName={modelName}
         onExportModel={exportModel}

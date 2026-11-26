@@ -44,6 +44,8 @@ export function MainView({
   gltf,
   loading,
   error,
+  hideText,
+  hideTextWarning,
   modelName,
   stats,
   onExportModel,
@@ -58,6 +60,8 @@ export function MainView({
   gltf: GLTF | null;
   loading: boolean;
   error: string | null;
+  hideText: boolean;
+  hideTextWarning: string | null;
   modelName: string;
   stats: ModelStats | null;
   onExportModel: () => Promise<void>;
@@ -177,6 +181,9 @@ export function MainView({
           <Canvas
             className="absolute inset-0 h-full w-full"
             gl={{ antialias: true }}
+            onCreated={({ gl }) => {
+              gl.localClippingEnabled = hideText;
+            }}
           >
             {viewMode === "3d" ? (
               <PerspectiveCamera fov={45} makeDefault position={[6, 5, 8]} />
@@ -356,10 +363,20 @@ export function MainView({
             </div>
             {exportError && (
               <p
-                className="absolute left-4 top-16 z-10 max-w-md rounded-md border border-rose-200 bg-rose-50/95 px-3 py-2 text-xs text-rose-800 shadow-sm"
+                className={`absolute left-4 z-10 max-w-md rounded-md border border-rose-200 bg-rose-50/95 px-3 py-2 text-xs text-rose-800 shadow-sm ${
+                  hideTextWarning ? "top-28" : "top-16"
+                }`}
                 role="alert"
               >
                 Could not export GLB: {exportError}
+              </p>
+            )}
+            {hideTextWarning && (
+              <p
+                className="absolute left-4 top-16 z-10 max-w-md rounded-md border border-amber-200 bg-amber-50/95 px-3 py-2 text-xs text-amber-800 shadow-sm"
+                role="status"
+              >
+                {hideTextWarning}
               </p>
             )}
             <div className="absolute right-4 top-16 z-10 flex flex-col items-center text-[9px] text-slate-400">

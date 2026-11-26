@@ -1,5 +1,6 @@
 const configs = {
-  cleanShow: false,
+  cleanShow: true,
+  hideText: true,
 };
 
 export default configs;

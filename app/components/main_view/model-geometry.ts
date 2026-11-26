@@ -6,7 +6,9 @@ import {
   Matrix3,
   Matrix4,
   Mesh,
+  Plane,
   Vector3,
+  type Material,
   type Object3D,
 } from "three";
 import type { SplitAxis } from "../../lib/model-storage";
@@ -17,6 +19,7 @@ const COLUMN_MATCH_DISTANCE = 0.1;
 const MAX_COLUMN_WIDTH = 2;
 const MIN_COLUMN_HEIGHT = 3;
 const IDENTITY_MATRIX = new Matrix4().elements;
+const MAX_TEXT_CUTOFF_SAMPLES = 50_000;
 
 function isAuxSceneWrapper(object: Object3D) {
   const keys = Object.keys(object.userData);
@@ -38,6 +41,88 @@ function isAuxSceneWrapper(object: Object3D) {
   return object.matrix.elements.every(
     (value, index) => Math.abs(value - IDENTITY_MATRIX[index]) < 1e-10,
   );
+}
+
+export function applyAutoTextClipping(scene: Object3D): boolean {
+  scene.updateMatrixWorld(true);
+
+  const meshes: Mesh[] = [];
+  scene.traverse((object) => {
+    if (object instanceof Mesh && object.geometry.attributes.position) {
+      meshes.push(object);
+    }
+  });
+
+  const samples: number[] = [];
+  const viewerRotation = new Matrix4().makeRotationX(-Math.PI / 2);
+  const samplesPerMesh = Math.max(
+    1,
+    Math.floor(MAX_TEXT_CUTOFF_SAMPLES / Math.max(meshes.length, 1)),
+  );
+  const point = new Vector3();
+
+  for (const mesh of meshes) {
+    const position = mesh.geometry.attributes.position;
+    const step = Math.max(1, Math.ceil(position.count / samplesPerMesh));
+    const meshToViewer = viewerRotation.clone().multiply(mesh.matrixWorld);
+
+    for (let index = 0; index < position.count; index += step) {
+      const verticalPosition = point
+        .fromBufferAttribute(position, index)
+        .applyMatrix4(meshToViewer).y;
+      if (Number.isFinite(verticalPosition)) samples.push(verticalPosition);
+    }
+  }
+
+  if (samples.length < 100) return false;
+  samples.sort((a, b) => a - b);
+
+  const min = samples[Math.floor((samples.length - 1) * 0.005)];
+  const max = samples[Math.ceil((samples.length - 1) * 0.995)];
+  const height = max - min;
+  if (height <= 1e-8) return false;
+
+  const minimumGap = height * 0.015;
+  const minimumLowerSamples = Math.max(5, Math.floor(samples.length * 0.0005));
+  const minimumUpperSamples = Math.max(50, Math.floor(samples.length * 0.05));
+  const lowestSearchLimit = min + height * 0.3;
+  let cutoff: number | null = null;
+
+  for (
+    let index = minimumLowerSamples;
+    index < samples.length - minimumUpperSamples;
+    index += 1
+  ) {
+    const lower = samples[index - 1];
+    if (lower > lowestSearchLimit) break;
+
+    const upper = samples[index];
+    if (upper - lower >= minimumGap) {
+      cutoff = (lower + upper) / 2;
+      break;
+    }
+  }
+
+  if (cutoff === null) return false;
+
+  const sceneBounds = new Box3()
+    .setFromObject(scene)
+    .applyMatrix4(viewerRotation);
+  const centeredCutoff = cutoff - sceneBounds.getCenter(point).y;
+  const clippingPlane = new Plane(new Vector3(0, 1, 0), -centeredCutoff);
+  scene.traverse((object) => {
+    if (!(object instanceof Mesh)) return;
+
+    const materials = Array.isArray(object.material)
+      ? object.material
+      : [object.material];
+    materials.forEach((material: Material) => {
+      material.clippingPlanes = [clippingPlane];
+      material.needsUpdate = true;
+    });
+  });
+
+  return true;
 }
 
 export function getAuxSceneWrapperLayerCount(scene: Object3D) {
