@@ -1,5 +1,5 @@
 const configs = {
-  cleanShow: true,
+  cleanShow: false,
   hideText: true,
 };
 
