@@ -24,6 +24,17 @@ function getStringList(value: unknown, field: string): string[] {
   return value;
 }
 
+function matchesRegionSearch(region: FilterRegion, query: string) {
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  return (
+    !normalizedQuery ||
+    region.region_name.toLocaleLowerCase().includes(normalizedQuery) ||
+    region.tags.some((tag) =>
+      tag.toLocaleLowerCase().includes(normalizedQuery),
+    )
+  );
+}
+
 function parseImportedFilterModel(
   value: unknown,
   resolveStableElementId: (
@@ -209,6 +220,7 @@ export function FilterModelsList({
     useState<FilterRegionType>("sensor");
   const [newRegionTags, setNewRegionTags] = useState("");
   const [editingRegionId, setEditingRegionId] = useState<string | null>(null);
+  const [regionSearchQuery, setRegionSearchQuery] = useState("");
   const [editRegionName, setEditRegionName] = useState("");
   const [editRegionType, setEditRegionType] =
     useState<FilterRegionType>("sensor");
@@ -224,6 +236,10 @@ export function FilterModelsList({
     activeFilterId && addingToRegion?.filterId === activeFilterId
       ? addingToRegion.regionId
       : null;
+  const visibleRegions =
+    activeFilter?.sensor_lists.filter((region) =>
+      matchesRegionSearch(region, regionSearchQuery),
+    ) ?? [];
 
   useEffect(() => {
     if (
@@ -561,7 +577,11 @@ export function FilterModelsList({
               </div>
               <div className="mt-2 flex items-center justify-between">
                 <h4 className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                  Regions ({activeFilter.sensor_lists.length})
+                  Regions ({visibleRegions.length}
+                  {regionSearchQuery.trim()
+                    ? ` / ${activeFilter.sensor_lists.length}`
+                    : ""}
+                  )
                 </h4>
                 <button
                   className="rounded px-1.5 py-1 text-[10px] font-medium text-teal-700 hover:bg-teal-50"
@@ -617,13 +637,29 @@ export function FilterModelsList({
                   </button>
                 </form>
               )}
+              {activeFilter.sensor_lists.length > 0 && (
+                <input
+                  aria-label="Search regions by name or tags"
+                  className="mt-2 h-8 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs outline-none placeholder:text-slate-400 focus:border-teal-500"
+                  onChange={(event) =>
+                    setRegionSearchQuery(event.currentTarget.value)
+                  }
+                  placeholder="Search regions by name or tags..."
+                  type="search"
+                  value={regionSearchQuery}
+                />
+              )}
               {activeFilter.sensor_lists.length === 0 ? (
                 <p className="py-2 text-[10px] text-slate-400">
                   Create a region, then add elements from the scene list or model.
                 </p>
+              ) : visibleRegions.length === 0 ? (
+                <p className="py-2 text-[10px] text-slate-400">
+                  No regions match “{regionSearchQuery}”.
+                </p>
               ) : (
                 <div className="mt-1.5 space-y-1.5">
-                  {activeFilter.sensor_lists.map((region) => {
+                  {visibleRegions.map((region) => {
                     const isAdding = activeAddingRegionId === region.id;
                     return (
                       <article
