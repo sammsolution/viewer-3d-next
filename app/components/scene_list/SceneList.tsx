@@ -4,6 +4,7 @@ import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "re
 import type { ReactNode } from "react";
 import type { Object3D } from "three";
 import type { ModelStats, ModelTreeNode } from "../viewer-types";
+import { getExpandableIds } from "./scene-tree";
 
 function VisibilityIcon({ visible }: { visible: boolean }) {
   return (
@@ -93,15 +94,6 @@ function RenameIcon() {
       />
     </svg>
   );
-}
-
-export function getExpandableIds(node: ModelTreeNode): string[] {
-  return node.children.length > 0
-    ? [
-        node.id,
-        ...node.children.flatMap((child) => getExpandableIds(child)),
-      ]
-    : [];
 }
 
 const SceneTreeRows = memo(function SceneTreeRows({

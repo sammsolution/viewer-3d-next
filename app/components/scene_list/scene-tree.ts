@@ -60,6 +60,15 @@ export function createSceneTree(
   return createModelTree(scene, counts, true, "root", renamedElements);
 }
 
+export function getExpandableIds(node: ModelTreeNode): string[] {
+  return node.children.length > 0
+    ? [
+        node.id,
+        ...node.children.flatMap((child) => getExpandableIds(child)),
+      ]
+    : [];
+}
+
 export function getModelStats(
   object: Object3D,
   parentVisible = true,

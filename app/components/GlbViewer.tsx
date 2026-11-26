@@ -1,8 +1,10 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createSceneTree,
+  getExpandableIds,
   getModelSelectionId,
   getModelStats,
 } from "./scene_list/scene-tree";
@@ -22,14 +24,22 @@ import {
 } from "three";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
-import { FilterModelsList } from "./filter_models_list/FilterModelsList";
+import configs from "../configs/configs";
 import { MainView } from "./main_view/MainView";
-import { getExpandableIds, SceneList } from "./scene_list/SceneList";
 import type {
   GlbViewerProps,
   ModelTreeNode,
 } from "./viewer-types";
 import type { ElementSeparation, SplitAxis } from "../lib/model-storage";
+
+const SceneList = dynamic(() =>
+  import("./scene_list/SceneList").then((module) => module.SceneList),
+);
+const FilterModelsList = dynamic(() =>
+  import("./filter_models_list/FilterModelsList").then(
+    (module) => module.FilterModelsList,
+  ),
+);
 
 function getAncestorIds(
   node: ModelTreeNode,
@@ -610,56 +620,59 @@ export default function GlbViewer({
 
   return (
     <div className="absolute inset-0 flex">
-      {gltf && tree && stats ? (
-        <>
-          <SceneList
-            onRename={onRename}
-            onSetAllVisible={setAllVisible}
-            onSetAllExpanded={setAllExpanded}
-            onSelect={selectElement}
-            onToggle={toggleVisibility}
-            onToggleExpanded={toggleExpanded}
-            expandedIds={expandedIds}
-            selectedIds={selectedIds}
-            stats={stats}
-            tree={tree}
-          />
-          <FilterModelsList
-            activeFilterId={activeFilterId}
-            addingToRegion={addingToRegion}
-            filterActions={filterActions}
-            filterModels={filterModels}
-            isCollapsed={isFilterModelsCollapsed}
-            resolveElementId={(stableId) => {
-              const node = treeNodeIndexes.byStableId.get(stableId);
-              return node
-                ? { stableId: node.stableId, name: node.label }
-                : null;
-            }}
-            resolveElementsByName={(name) =>
-              (treeNodeIndexes.byName.get(name.trim().toLowerCase()) ?? []).map(
-                (node) => ({ stableId: node.stableId, name: node.label }),
-              )
-            }
-            onSelectStableElement={(stableId) => {
-              const node = treeNodeIndexes.byStableId.get(stableId);
-              if (node) selectElement(node.id, false, false);
-            }}
-            onCollapsedChange={setIsFilterModelsCollapsed}
-            onSetAddingToRegion={setAddingToRegion}
-            regionScrollRequest={filterRegionScrollRequest}
-          />
-        </>
-      ) : (
-        <aside className="flex w-[clamp(13rem,20vw,17rem)] shrink-0 flex-col border-r border-slate-200 bg-white">
-          <div className="flex h-12 items-center border-b border-slate-100 px-4 text-xs font-semibold text-slate-700">
-            Scene
-          </div>
-          <p className="px-4 py-4 text-xs leading-5 text-slate-400">
-            {loading ? "Loading model elements..." : "Elements are unavailable."}
-          </p>
-        </aside>
-      )}
+      {!configs.cleanShow &&
+        (gltf && tree && stats ? (
+          <>
+            <SceneList
+              onRename={onRename}
+              onSetAllVisible={setAllVisible}
+              onSetAllExpanded={setAllExpanded}
+              onSelect={selectElement}
+              onToggle={toggleVisibility}
+              onToggleExpanded={toggleExpanded}
+              expandedIds={expandedIds}
+              selectedIds={selectedIds}
+              stats={stats}
+              tree={tree}
+            />
+            <FilterModelsList
+              activeFilterId={activeFilterId}
+              addingToRegion={addingToRegion}
+              filterActions={filterActions}
+              filterModels={filterModels}
+              isCollapsed={isFilterModelsCollapsed}
+              resolveElementId={(stableId) => {
+                const node = treeNodeIndexes.byStableId.get(stableId);
+                return node
+                  ? { stableId: node.stableId, name: node.label }
+                  : null;
+              }}
+              resolveElementsByName={(name) =>
+                (treeNodeIndexes.byName.get(name.trim().toLowerCase()) ?? []).map(
+                  (node) => ({ stableId: node.stableId, name: node.label }),
+                )
+              }
+              onSelectStableElement={(stableId) => {
+                const node = treeNodeIndexes.byStableId.get(stableId);
+                if (node) selectElement(node.id, false, false);
+              }}
+              onCollapsedChange={setIsFilterModelsCollapsed}
+              onSetAddingToRegion={setAddingToRegion}
+              regionScrollRequest={filterRegionScrollRequest}
+            />
+          </>
+        ) : (
+          <aside className="flex w-[clamp(13rem,20vw,17rem)] shrink-0 flex-col border-r border-slate-200 bg-white">
+            <div className="flex h-12 items-center border-b border-slate-100 px-4 text-xs font-semibold text-slate-700">
+              Scene
+            </div>
+            <p className="px-4 py-4 text-xs leading-5 text-slate-400">
+              {loading
+                ? "Loading model elements..."
+                : "Elements are unavailable."}
+            </p>
+          </aside>
+        ))}
       <MainView
         error={error}
         gltf={gltf}
