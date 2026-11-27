@@ -43,11 +43,7 @@ interface ModelStore {
     type: FilterRegionType,
     tags: string[],
   ) => void;
-  setRegionAble: (
-    filterId: string,
-    regionId: string,
-    able: boolean,
-  ) => void;
+  setRegionAble: (filterId: string, regionId: string, able: boolean) => void;
   deleteRegion: (filterId: string, regionId: string) => void;
   addRegionElement: (
     filterId: string,
@@ -264,7 +260,12 @@ export const useModelStore = create<ModelStore>((set, get) => {
           const elements = region.element_ids.flatMap((stableId, index) => {
             const remappedId = stableIdMap[stableId];
             return remappedId
-              ? [{ stableId: remappedId, name: region.elements[index] ?? stableId }]
+              ? [
+                  {
+                    stableId: remappedId,
+                    name: region.elements[index] ?? stableId,
+                  },
+                ]
               : [];
           });
           return {
@@ -336,7 +337,8 @@ export const useModelStore = create<ModelStore>((set, get) => {
         {
           ...model,
           filterModels: model.filterModels.filter((filter) => filter.id !== id),
-          activeFilterId: model.activeFilterId === id ? null : model.activeFilterId,
+          activeFilterId:
+            model.activeFilterId === id ? null : model.activeFilterId,
         },
         "Could not delete the filter model.",
       );
@@ -356,7 +358,10 @@ export const useModelStore = create<ModelStore>((set, get) => {
     },
     createRegion: (filterId, name, type, tags) => {
       const model = get().model;
-      if (!model || !model.filterModels.some((filter) => filter.id === filterId)) {
+      if (
+        !model ||
+        !model.filterModels.some((filter) => filter.id === filterId)
+      ) {
         return null;
       }
 
@@ -467,7 +472,9 @@ export const useModelStore = create<ModelStore>((set, get) => {
             if (elementIndex < 0) return region;
             return {
               ...region,
-              elements: region.elements.filter((_, index) => index !== elementIndex),
+              elements: region.elements.filter(
+                (_, index) => index !== elementIndex,
+              ),
               element_ids: region.element_ids.filter(
                 (_, index) => index !== elementIndex,
               ),

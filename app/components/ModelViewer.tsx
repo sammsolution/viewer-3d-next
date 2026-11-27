@@ -322,9 +322,7 @@ export default function ModelViewer() {
               : "Ready to load a model"}
         </span>
         <span className="hidden sm:inline">
-          {modelUrl
-            ? "GLB · IndexedDB"
-            : "DWG files must be converted to GLB"}
+          {modelUrl ? "GLB · IndexedDB" : "DWG files must be converted to GLB"}
         </span>
       </footer>
     </main>

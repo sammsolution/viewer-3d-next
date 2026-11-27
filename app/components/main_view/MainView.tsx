@@ -125,8 +125,7 @@ export function MainView({
 
   function confirmRemoveExtraLayers() {
     if (removableSceneLayers === 0) return;
-    const layerLabel =
-      removableSceneLayers === 1 ? "layer" : "layers";
+    const layerLabel = removableSceneLayers === 1 ? "layer" : "layers";
     if (
       window.confirm(
         `Remove ${removableSceneLayers} redundant AuxScene ${layerLabel}? Saved names, filter assignments, and split settings will be preserved.`,
@@ -210,8 +209,7 @@ export function MainView({
                       event.stopPropagation();
                       onPick(
                         event.object,
-                        event.nativeEvent.ctrlKey ||
-                          event.nativeEvent.metaKey,
+                        event.nativeEvent.ctrlKey || event.nativeEvent.metaKey,
                         event.nativeEvent.shiftKey,
                       );
                     }}
@@ -428,8 +426,8 @@ export function MainView({
                 Separate {separationDialog.name}
               </h2>
               <p className="mt-1 text-xs leading-5 text-slate-500">
-                Choose a cut axis and position. The result will be two selectable
-                elements.
+                Choose a cut axis and position. The result will be two
+                selectable elements.
               </p>
               <label className="mt-3 block text-xs font-medium text-slate-600">
                 Axis
@@ -519,10 +517,7 @@ export function MainView({
           </div>
         )}
       </div>
-      {gltf && stats && (
-        <ModelOverview modelName={modelName} stats={stats} />
-      )}
+      {gltf && stats && <ModelOverview modelName={modelName} stats={stats} />}
     </div>
   );
 }
-

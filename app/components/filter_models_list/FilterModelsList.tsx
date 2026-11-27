@@ -29,9 +29,7 @@ function matchesRegionSearch(region: FilterRegion, query: string) {
   return (
     !normalizedQuery ||
     region.region_name.toLocaleLowerCase().includes(normalizedQuery) ||
-    region.tags.some((tag) =>
-      tag.toLocaleLowerCase().includes(normalizedQuery),
-    )
+    region.tags.some((tag) => tag.toLocaleLowerCase().includes(normalizedQuery))
   );
 }
 
@@ -40,9 +38,7 @@ function parseImportedFilterModel(
   resolveStableElementId: (
     stableId: string,
   ) => { stableId: string; name: string } | null,
-  resolveElementsByName: (
-    name: string,
-  ) => { stableId: string; name: string }[],
+  resolveElementsByName: (name: string) => { stableId: string; name: string }[],
 ): Omit<FilterModel, "id"> {
   const parsed = getObject(value);
   if (!parsed) throw new Error("The JSON root must be an object.");
@@ -203,9 +199,7 @@ export function FilterModelsList({
   resolveElementId: (
     stableId: string,
   ) => { stableId: string; name: string } | null;
-  resolveElementsByName: (
-    name: string,
-  ) => { stableId: string; name: string }[];
+  resolveElementsByName: (name: string) => { stableId: string; name: string }[];
   regionScrollRequest: {
     stableId: string;
     regionId: string;
@@ -279,12 +273,7 @@ export function FilterModelsList({
       .map((tag) => tag.trim())
       .filter(Boolean);
     if (
-      filterActions.createRegion(
-        activeFilter.id,
-        name,
-        newRegionType,
-        tags,
-      )
+      filterActions.createRegion(activeFilter.id, name, newRegionType, tags)
     ) {
       setNewRegionName("");
       setNewRegionTags("");
@@ -513,7 +502,9 @@ export function FilterModelsList({
                 aria-label="Filter model name"
                 autoFocus
                 className="min-w-0 flex-1 rounded border border-slate-200 px-2 py-1 text-xs outline-none focus:border-teal-500"
-                onChange={(event) => setNewFilterName(event.currentTarget.value)}
+                onChange={(event) =>
+                  setNewFilterName(event.currentTarget.value)
+                }
                 placeholder="Filter model name"
                 value={newFilterName}
               />
@@ -651,7 +642,8 @@ export function FilterModelsList({
               )}
               {activeFilter.sensor_lists.length === 0 ? (
                 <p className="py-2 text-[10px] text-slate-400">
-                  Create a region, then add elements from the scene list or model.
+                  Create a region, then add elements from the scene list or
+                  model.
                 </p>
               ) : visibleRegions.length === 0 ? (
                 <p className="py-2 text-[10px] text-slate-400">
@@ -888,4 +880,3 @@ export function FilterModelsList({
     </aside>
   );
 }
-

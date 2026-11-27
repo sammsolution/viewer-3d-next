@@ -262,7 +262,11 @@ function createComponentGeometry(
       sourceVertices.length * sourceAttribute.itemSize,
     );
     for (let vertex = 0; vertex < sourceVertices.length; vertex += 1) {
-      for (let component = 0; component < sourceAttribute.itemSize; component += 1) {
+      for (
+        let component = 0;
+        component < sourceAttribute.itemSize;
+        component += 1
+      ) {
         values[vertex * sourceAttribute.itemSize + component] =
           sourceAttribute.getComponent(sourceVertices[vertex], component);
       }
@@ -272,8 +276,7 @@ function createComponentGeometry(
     geometry.setAttribute(name, attribute);
   }
 
-  const IndexArray =
-    sourceVertices.length > 65535 ? Uint32Array : Uint16Array;
+  const IndexArray = sourceVertices.length > 65535 ? Uint32Array : Uint16Array;
   geometry.setIndex(new BufferAttribute(new IndexArray(indices), 1));
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
@@ -387,7 +390,10 @@ export function splitMergedColumnMeshes(scene: Object3D) {
     let otherGeometry: Group | null = null;
 
     for (const componentIndices of candidate.components) {
-      const geometry = createComponentGeometry(sourceGeometry, componentIndices);
+      const geometry = createComponentGeometry(
+        sourceGeometry,
+        componentIndices,
+      );
       const { center } = getComponentMeasurements(candidate.mesh, geometry);
       let closestColumn: (typeof columns)[number] | null = null;
       let closestDistance = Infinity;
@@ -419,11 +425,7 @@ export function splitMergedColumnMeshes(scene: Object3D) {
           otherGeometry.name = "Other geometry";
           candidate.mesh.add(otherGeometry);
         }
-        const component = createComponentMesh(
-          candidate.mesh,
-          geometry,
-          false,
-        );
+        const component = createComponentMesh(candidate.mesh, geometry, false);
         component.name = `Part ${otherGeometry.children.length + 1}`;
         otherGeometry.add(component);
       }
@@ -471,7 +473,9 @@ function getSplitBounds(object: Object3D, meshes: Mesh[]) {
     const relativeMatrix = getRelativeMatrix(object, mesh);
     for (let vertex = 0; vertex < position.count; vertex += 1) {
       bounds.expandByPoint(
-        point.fromBufferAttribute(position, vertex).applyMatrix4(relativeMatrix),
+        point
+          .fromBufferAttribute(position, vertex)
+          .applyMatrix4(relativeMatrix),
       );
     }
   }
@@ -522,7 +526,11 @@ function interpolateVertex(
   for (const name of ["normal", "tangent"]) {
     const values = result.attributes.get(name);
     if (values && values.length >= 3) {
-      const direction = new Vector3(values[0], values[1], values[2]).normalize();
+      const direction = new Vector3(
+        values[0],
+        values[1],
+        values[2],
+      ).normalize();
       values[0] = direction.x;
       values[1] = direction.y;
       values[2] = direction.z;
@@ -563,16 +571,18 @@ function clipTriangle(
   return output;
 }
 
-function appendPolygon(
-  buffer: SplitGeometryBuffer,
-  polygon: SplitVertex[],
-) {
+function appendPolygon(buffer: SplitGeometryBuffer, polygon: SplitVertex[]) {
   if (polygon.length < 3) return;
 
   for (let triangle = 1; triangle < polygon.length - 1; triangle += 1) {
-    for (const vertex of [polygon[0], polygon[triangle], polygon[triangle + 1]]) {
+    for (const vertex of [
+      polygon[0],
+      polygon[triangle],
+      polygon[triangle + 1],
+    ]) {
       const position = buffer.attributes.get("position");
-      if (!position) throw new Error("The split geometry has no position data.");
+      if (!position)
+        throw new Error("The split geometry has no position data.");
       position.push(vertex.position.x, vertex.position.y, vertex.position.z);
       for (const [name, values] of vertex.attributes) {
         buffer.attributes.get(name)?.push(...values);
@@ -620,9 +630,9 @@ function splitMeshAtPlane(
     Array.isArray(mesh.material) ||
     Object.keys(source.morphAttributes).length > 0 ||
     mesh.type === "SkinnedMesh" ||
-    (source.drawRange.start !== 0 ||
-      (source.drawRange.count !== Infinity &&
-        source.drawRange.count !== vertexCount))
+    source.drawRange.start !== 0 ||
+    (source.drawRange.count !== Infinity &&
+      source.drawRange.count !== vertexCount)
   ) {
     throw new Error(
       `The selected element contains geometry that cannot be split safely (${mesh.name || "unnamed mesh"}).`,
@@ -630,7 +640,9 @@ function splitMeshAtPlane(
   }
   for (const attribute of Object.values(source.attributes)) {
     if (attribute.count !== position.count) {
-      throw new Error("The selected element has incompatible vertex attributes.");
+      throw new Error(
+        "The selected element has incompatible vertex attributes.",
+      );
     }
   }
 
@@ -638,16 +650,16 @@ function splitMeshAtPlane(
   const normalMatrix = new Matrix3().getNormalMatrix(relativeMatrix);
   const sourceAttributes = source.attributes as Record<string, BufferAttribute>;
   const createBuffer = (): SplitGeometryBuffer => ({
-      attributes: new Map(
-        Object.entries(sourceAttributes).map(([name]) => [name, []]),
-      ),
-      itemSizes: new Map(
-        Object.entries(sourceAttributes).map(([name, attribute]) => [
-          name,
-          attribute.itemSize,
-        ]),
-      ),
-    });
+    attributes: new Map(
+      Object.entries(sourceAttributes).map(([name]) => [name, []]),
+    ),
+    itemSizes: new Map(
+      Object.entries(sourceAttributes).map(([name, attribute]) => [
+        name,
+        attribute.itemSize,
+      ]),
+    ),
+  });
   const buffers: [SplitGeometryBuffer, SplitGeometryBuffer] = [
     createBuffer(),
     createBuffer(),
@@ -662,11 +674,9 @@ function splitMeshAtPlane(
         (_, component) => attribute.getComponent(vertexIndex, component),
       );
       if (name === "normal" && components.length >= 3) {
-        const normal = new Vector3(
-          components[0],
-          components[1],
-          components[2],
-        ).applyMatrix3(normalMatrix).normalize();
+        const normal = new Vector3(components[0], components[1], components[2])
+          .applyMatrix3(normalMatrix)
+          .normalize();
         components[0] = normal.x;
         components[1] = normal.y;
         components[2] = normal.z;

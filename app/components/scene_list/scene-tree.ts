@@ -44,10 +44,7 @@ export function createSceneTree(
   const counts = new Map<string, number>();
   const sceneName = scene.name.trim();
 
-  if (
-    scene.children.length === 1 &&
-    (!sceneName || sceneName === "Scene")
-  ) {
+  if (scene.children.length === 1 && (!sceneName || sceneName === "Scene")) {
     return createModelTree(
       scene.children[0],
       counts,
@@ -62,10 +59,7 @@ export function createSceneTree(
 
 export function getExpandableIds(node: ModelTreeNode): string[] {
   return node.children.length > 0
-    ? [
-        node.id,
-        ...node.children.flatMap((child) => getExpandableIds(child)),
-      ]
+    ? [node.id, ...node.children.flatMap((child) => getExpandableIds(child))]
     : [];
 }
 
@@ -107,4 +101,3 @@ export function getModelSelectionId(object: Object3D) {
   }
   return object.uuid;
 }
-

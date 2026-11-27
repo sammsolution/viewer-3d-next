@@ -16,21 +16,12 @@ import {
   splitMergedColumnMeshes,
   splitObjectAtPlane,
 } from "./main_view/model-geometry";
-import {
-  Color,
-  Mesh,
-  Scene,
-  type Material,
-  type Object3D,
-} from "three";
+import { Color, Mesh, Scene, type Material, type Object3D } from "three";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import configs from "../configs/configs";
 import { MainView } from "./main_view/MainView";
-import type {
-  GlbViewerProps,
-  ModelTreeNode,
-} from "./viewer-types";
+import type { GlbViewerProps, ModelTreeNode } from "./viewer-types";
 import type { ElementSeparation, SplitAxis } from "../lib/model-storage";
 
 const SceneList = dynamic(() =>
@@ -217,20 +208,20 @@ export default function GlbViewer({
             loaded.scene,
             latestModelStructure.current.removedSceneLayers,
           );
-          if (removedLayers !== latestModelStructure.current.removedSceneLayers) {
+          if (
+            removedLayers !== latestModelStructure.current.removedSceneLayers
+          ) {
             throw new Error(
               "The saved extra scene layers could not be restored.",
             );
           }
-          for (const separation of latestModelStructure.current.elementSeparations) {
+          for (const separation of latestModelStructure.current
+            .elementSeparations) {
             const root = createSceneTree(
               loaded.scene,
               latestModelStructure.current.renamedElements,
             );
-            const target = findTreeNodeByStableId(
-              root,
-              separation.stableId,
-            );
+            const target = findTreeNodeByStableId(root, separation.stableId);
             if (!target) {
               throw new Error(
                 `Could not restore a saved separation for "${separation.stableId}".`,
@@ -314,9 +305,7 @@ export default function GlbViewer({
           "emissive" in highlighted &&
           highlighted.emissive instanceof Color
         ) {
-          highlighted.emissive.set(
-            color === "#ff3030" ? "#ff2020" : "#0f766e",
-          );
+          highlighted.emissive.set(color === "#ff3030" ? "#ff2020" : "#0f766e");
           if ("emissiveIntensity" in highlighted) {
             highlighted.emissiveIntensity = color === "#ff3030" ? 0.35 : 0.2;
           }
@@ -519,9 +508,7 @@ export default function GlbViewer({
         const ancestors = getAncestorIds(tree, node.id) ?? [];
         setExpandedModel((current) => {
           const next = new Set(
-            current?.treeId === tree.id
-              ? current.ids
-              : getExpandableIds(tree),
+            current?.treeId === tree.id ? current.ids : getExpandableIds(tree),
           );
           for (const ancestor of ancestors) next.add(ancestor);
           next.add(node.id);
@@ -581,8 +568,9 @@ export default function GlbViewer({
     collectStableIds(nextTree);
 
     onRemoveAuxSceneLayers(stableIdMap, removedCount);
-    setSelectedIds((current) =>
-      new Set([...current].filter((id) => remainingNodeIds.has(id))),
+    setSelectedIds(
+      (current) =>
+        new Set([...current].filter((id) => remainingNodeIds.has(id))),
     );
     setExpandedModel(null);
     setFilterRegionScrollRequest(null);
@@ -657,9 +645,9 @@ export default function GlbViewer({
                   : null;
               }}
               resolveElementsByName={(name) =>
-                (treeNodeIndexes.byName.get(name.trim().toLowerCase()) ?? []).map(
-                  (node) => ({ stableId: node.stableId, name: node.label }),
-                )
+                (
+                  treeNodeIndexes.byName.get(name.trim().toLowerCase()) ?? []
+                ).map((node) => ({ stableId: node.stableId, name: node.label }))
               }
               onSelectStableElement={(stableId) => {
                 const node = treeNodeIndexes.byStableId.get(stableId);

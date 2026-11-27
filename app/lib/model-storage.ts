@@ -67,7 +67,9 @@ function openModelDatabase(): Promise<IDBDatabase> {
       reject(request.error ?? new Error("Could not open local model storage."));
     };
     request.onblocked = () => {
-      reject(new Error("Local model storage is blocked by another browser tab."));
+      reject(
+        new Error("Local model storage is blocked by another browser tab."),
+      );
     };
   });
 }
@@ -76,10 +78,7 @@ export async function saveActiveModel(model: StoredModel): Promise<void> {
   const database = await openModelDatabase();
   try {
     await new Promise<void>((resolve, reject) => {
-      const transaction = database.transaction(
-        MODEL_STORE_NAME,
-        "readwrite",
-      );
+      const transaction = database.transaction(MODEL_STORE_NAME, "readwrite");
       transaction.objectStore(MODEL_STORE_NAME).put({
         id: ACTIVE_MODEL_KEY,
         ...model,
@@ -105,12 +104,10 @@ export async function loadActiveModel(): Promise<StoredModel | null> {
   const database = await openModelDatabase();
   try {
     return await new Promise((resolve, reject) => {
-      const transaction = database.transaction(
-        MODEL_STORE_NAME,
-        "readonly",
-      );
-      const request: IDBRequest<StoredModelRecord | undefined> =
-        transaction.objectStore(MODEL_STORE_NAME).get(ACTIVE_MODEL_KEY);
+      const transaction = database.transaction(MODEL_STORE_NAME, "readonly");
+      const request: IDBRequest<StoredModelRecord | undefined> = transaction
+        .objectStore(MODEL_STORE_NAME)
+        .get(ACTIVE_MODEL_KEY);
       let record: StoredModelRecord | undefined;
 
       request.onsuccess = () => {
@@ -148,7 +145,8 @@ export async function loadActiveModel(): Promise<StoredModel | null> {
       };
       transaction.onabort = () => {
         reject(
-          transaction.error ?? new Error("Reading the saved model was canceled."),
+          transaction.error ??
+            new Error("Reading the saved model was canceled."),
         );
       };
     });

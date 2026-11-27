@@ -1,6 +1,13 @@
 "use client";
 
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import type { Object3D } from "three";
 import type { ModelStats, ModelTreeNode } from "../viewer-types";
@@ -84,7 +91,12 @@ function DisclosureIcon({ expanded }: { expanded: boolean }) {
 
 function RenameIcon() {
   return (
-    <svg aria-hidden="true" className="size-3.5" fill="none" viewBox="0 0 24 24">
+    <svg
+      aria-hidden="true"
+      className="size-3.5"
+      fill="none"
+      viewBox="0 0 24 24"
+    >
       <path
         d="m14 6 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"
         stroke="currentColor"
@@ -111,11 +123,7 @@ const SceneTreeRows = memo(function SceneTreeRows({
   selectedIds: Set<string>;
   expandedIds: Set<string>;
   onRename: (stableId: string, name: string) => void;
-  onSelect: (
-    id: string,
-    additive: boolean,
-    assignToRegion?: boolean,
-  ) => void;
+  onSelect: (id: string, additive: boolean, assignToRegion?: boolean) => void;
   onToggle: (object: Object3D) => void;
   onToggleExpanded: (id: string) => void;
 }) {
@@ -266,9 +274,7 @@ const SceneTreeRows = memo(function SceneTreeRows({
             <VisibilityIcon visible={node.object.visible} />
           </button>
         </div>
-        {expanded && children.length > 0 && (
-          <div role="group">{children}</div>
-        )}
+        {expanded && children.length > 0 && <div role="group">{children}</div>}
       </div>
     );
   }
@@ -293,11 +299,7 @@ export function SceneList({
   selectedIds: Set<string>;
   expandedIds: Set<string>;
   onRename: (stableId: string, name: string) => void;
-  onSelect: (
-    id: string,
-    additive: boolean,
-    assignToRegion?: boolean,
-  ) => void;
+  onSelect: (id: string, additive: boolean, assignToRegion?: boolean) => void;
   onToggle: (object: Object3D) => void;
   onSetAllVisible: (visible: boolean) => void;
   onToggleExpanded: (id: string) => void;
@@ -406,4 +408,3 @@ export function SceneList({
     </aside>
   );
 }
-
