@@ -43,7 +43,11 @@ interface ModelStore {
     type: FilterRegionType,
     tags: string[],
   ) => void;
-  setRegionAble: (filterId: string, regionId: string, able: boolean) => void;
+  setRegionAble: (
+    filterId: string,
+    regionId: string,
+    isDisplay: boolean,
+  ) => void;
   deleteRegion: (filterId: string, regionId: string) => void;
   addRegionElement: (
     filterId: string,
@@ -373,7 +377,7 @@ export const useModelStore = create<ModelStore>((set, get) => {
         elements: [],
         element_ids: [],
         tags,
-        able: true,
+        isDisplay: true,
       };
       persistModelUpdate(
         updateFilter(model, filterId, (filter) => ({
@@ -405,7 +409,7 @@ export const useModelStore = create<ModelStore>((set, get) => {
         "Could not update the region.",
       );
     },
-    setRegionAble: (filterId, regionId, able) => {
+    setRegionAble: (filterId, regionId, isDisplay) => {
       const model = get().model;
       const regionExists = model?.filterModels.some(
         (filter) =>
@@ -418,7 +422,7 @@ export const useModelStore = create<ModelStore>((set, get) => {
         updateFilter(model, filterId, (filter) => ({
           ...filter,
           sensor_lists: filter.sensor_lists.map((region) =>
-            region.id === regionId ? { ...region, able } : region,
+            region.id === regionId ? { ...region, isDisplay } : region,
           ),
         })),
         "Could not update the region ability.",

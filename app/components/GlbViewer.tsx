@@ -617,7 +617,7 @@ export default function GlbViewer({
 
   return (
     <div className="absolute inset-0 flex">
-      {!configs.cleanShow &&
+      {!configs.endUserView &&
         (gltf && tree && stats ? (
           <>
             <SceneList

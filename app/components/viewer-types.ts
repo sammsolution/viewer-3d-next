@@ -24,7 +24,11 @@ export interface FilterModelActions {
     type: FilterRegionType,
     tags: string[],
   ) => void;
-  setRegionAble: (filterId: string, regionId: string, able: boolean) => void;
+  setRegionAble: (
+    filterId: string,
+    regionId: string,
+    isDisplay: boolean,
+  ) => void;
   deleteRegion: (filterId: string, regionId: string) => void;
   addRegionElement: (
     filterId: string,

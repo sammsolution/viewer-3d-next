@@ -123,10 +123,10 @@ function parseImportedFilterModel(
       region.tags === undefined
         ? []
         : getStringList(region.tags, `sensor_lists[${regionIndex}].tags`);
-    const able = region.able === undefined ? true : region.able;
-    if (typeof able !== "boolean") {
+    const isDisplay = region.isDisplay === undefined ? true : region.isDisplay;
+    if (typeof isDisplay !== "boolean") {
       throw new Error(
-        `Region "${region.region_name}" must have a boolean "able" value.`,
+        `Region "${region.region_name}" must have a boolean "isDisplay" value.`,
       );
     }
 
@@ -162,7 +162,7 @@ function parseImportedFilterModel(
       elements: entries.map(([, name]) => name),
       element_ids: entries.map(([stableId]) => stableId),
       tags: tags.map((tag) => tag.trim()).filter(Boolean),
-      able,
+      isDisplay,
     };
     return importedRegion;
   });
@@ -354,7 +354,7 @@ export function FilterModelsList({
             name: region.elements[index] ?? "",
           })),
           tags: region.tags,
-          able: region.able,
+          isDisplay: region.isDisplay,
         })),
       },
       null,
@@ -844,10 +844,10 @@ export function FilterModelsList({
                         )}
                         <div className="mt-2 flex justify-end">
                           <button
-                            aria-label={`Mark ${region.region_name} as ${region.able ? "not able" : "able"}`}
-                            aria-pressed={region.able}
+                            aria-label={`Mark ${region.region_name} as ${region.isDisplay ? "not isDisplay" : "isDisplay"}`}
+                            aria-pressed={region.isDisplay}
                             className={`rounded px-1.5 py-0.5 text-[9px] font-semibold ${
-                              region.able
+                              region.isDisplay
                                 ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                                 : "bg-slate-100 text-slate-500 hover:bg-slate-200"
                             }`}
@@ -855,17 +855,17 @@ export function FilterModelsList({
                               filterActions.setRegionAble(
                                 activeFilter.id,
                                 region.id,
-                                !region.able,
+                                !region.isDisplay,
                               )
                             }
                             title={
-                              region.able
-                                ? "Click to mark as not able"
-                                : "Click to mark as able"
+                              region.isDisplay
+                                ? "Click to mark as not isDisplay"
+                                : "Click to mark as isDisplay"
                             }
                             type="button"
                           >
-                            {region.able ? "Able" : "Not able"}
+                            {region.isDisplay ? "Display" : "Not Display"}
                           </button>
                         </div>
                       </article>
