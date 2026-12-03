@@ -37,8 +37,9 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 ## Missing sensors
 
-The sensor `region_name` values in `app/assets/Grouping 1.json` were compared with `pressure.txt` and `piezometer.txt`. Parenthesized `(U)` and `(L)` suffixes were treated as equivalent to `U` and `L`.
+With `isDisplay: true` only, the comparison changes:
 
-- **Pressure (22):** `D011b`, `D032a`, `D050a`, `D051b`, `D052a`, `D056a`, `D063a`, `D086d`, `U015b`, `U021a`, `U026b`, `U035a`, `U037a`, `U045a`, `U046a`, `U061a`, `U066a`, `U071a`, `U075a`, `U076a`, `U084a`, `U095a`
-- **Piezometer (2):** `LPW-15/LPZ`, `LPW-15/UPZ`
-- **Total missing: 24**
+- **Pressure:** 150 of 172 expected names are present. **Missing:** `D011b, D032a, D050a, D051b, D052a, D056a, D063a, D086d, U015b, U021a, U026b, U035a, U037a, U045a, U046a, U061a, U066a, U071a, U075a, U076a, U084a, U095a`. **No unexpected names.**
+- **Piezometer:** 11 of 13 expected names are present. **Missing:** `LPW-15/LPZ, LPW-15/UPZ`. **Unexpected:** `LPW-15`.
+
+Repeated displayed pressure labels: `D006–D009` and `D012–D016` each appear twice; their element IDs differ, so don’t assume they’re redundant.
