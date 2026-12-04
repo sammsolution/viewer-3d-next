@@ -43,10 +43,6 @@ function parseImportedFilterModel(
   const parsed = getObject(value);
   if (!parsed) throw new Error("The JSON root must be an object.");
 
-  if (parsed.schema_version !== undefined && parsed.schema_version !== 2) {
-    throw new Error('"schema_version" must be 2.');
-  }
-  const usesStructuredElements = parsed.schema_version === 2;
   if (typeof parsed.model_name !== "string" || !parsed.model_name.trim()) {
     throw new Error('"model_name" must be a non-empty string.');
   }
@@ -75,6 +71,10 @@ function parseImportedFilterModel(
       );
     }
 
+    const usesStructuredElements =
+      parsed.schema_version === 2 ||
+      (Array.isArray(region.elements) &&
+        region.elements.some((element) => getObject(element) !== null));
     let elements: { name: string; stableId: string | null }[];
     if (usesStructuredElements) {
       if (!Array.isArray(region.elements)) {
